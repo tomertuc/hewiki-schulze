@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>מחשבון שולצה להצבעות בוויקיפדיה</title>
+<meta name="description" content="חישוב תוצאת הצבעה בשיטת שולצה מתוך דף הצבעה בוויקיפדיה העברית">
+<link rel="preconnect" href="https://tools-static.wmflabs.org">
+<link rel="stylesheet" href="https://tools-static.wmflabs.org/fontcdn/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one column; the paste box and its button on top, then the verdict line, then the detail (calculator input, pairwise table, ballots). */
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --ink:#18212d; --muted:#5a6777; --line:#d6dde7;
+  --accent:#2b5a96; --accent-soft:#e2ebf7; --win:#1f7448; --win-soft:#e0f1e7; --warn:#97640c; --warn-soft:#f8eed8;
+  --f-display:"Rubik","Assistant",system-ui,sans-serif;
+  --f-body:"Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10161d; --surface:#17202a; --ink:#e3e9f0; --muted:#97a5b5; --line:#2a3544;
+  --accent:#86b3e8; --accent-soft:#1c2f47; --win:#6dc994; --win-soft:#15301f; --warn:#e3b45a; --warn-soft:#33280f;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10161d; --surface:#17202a; --ink:#e3e9f0; --muted:#97a5b5; --line:#2a3544;
+  --accent:#86b3e8; --accent-soft:#1c2f47; --win:#6dc994; --win-soft:#15301f; --warn:#e3b45a; --warn-soft:#33280f;
+  color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.6}
+.page{max-width:860px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:22px}
+h1,h2{font-family:var(--f-display);margin:0;line-height:1.25;text-wrap:balance}
+h1{font-size:1.7rem}
+h2{font-size:1.1rem}
+p{margin:0;max-width:68ch}
+.muted{color:var(--muted)}
+.num,code,pre,textarea{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+header{display:grid;gap:8px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:12px;min-width:0}
+textarea{width:100%;box-sizing:border-box;min-height:220px;resize:vertical;font-size:.88rem;line-height:1.5;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px}
+textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:inherit;font-weight:700;border-radius:5px;padding:7px 18px;cursor:pointer;border:1px solid var(--accent)}
+button.primary{background:var(--accent);color:var(--surface)}
+button.ghost{background:transparent;color:var(--accent);font-weight:600;padding:4px 12px}
+button:hover{filter:brightness(1.08)}
+label{font-size:.9rem;color:var(--muted)}
+input[type=text]{font:inherit;font-family:var(--f-mono);width:7em;padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.verdict{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:1.05rem}
+.rank{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+.rank.first{background:var(--win-soft);color:var(--win)}
+.rank small{font-weight:400;opacity:.8}
+.sep{color:var(--muted)}
+pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px;font-size:.85rem;max-height:320px;overflow:auto;direction:ltr;text-align:left}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:4px 10px;text-align:center}
+th{color:var(--muted);font-weight:600}
+td.w{background:var(--win-soft);color:var(--win);font-weight:700}
+.ballots td{text-align:right}
+.ballots td.r{font-family:var(--f-mono);direction:ltr;text-align:left}
+.bad td{background:var(--warn-soft);color:var(--warn)}
+.note{font-size:.88rem;color:var(--warn)}
+.msg{font-size:.88rem;color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent);font-weight:600}
+@media (prefers-reduced-motion:no-preference){.rank{transition:background .2s}}
+</style>
+</head>
+<body>
+
+<div class="page" dir="rtl" lang="he">
+  <header>
+    <h1>מחשבון שולצה להצבעות בוויקיפדיה</h1>
+    <p class="muted">מדביקים קישור לפסקת ההצבעה בוויקיפדיה (עם העוגן של הפסקה, כמו שמקבלים בלחיצה על הכותרת שלה בתוכן העניינים), או את קוד המקור של הפסקה כמו שהוא, ולוחצים על חשב. התוצאה מחושבת כאן בשיטת שולצה, בלי מחשבון חיצוני. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה.</p>
+  </header>
+
+  <section class="box" aria-labelledby="in-h">
+    <h2 id="in-h">קישור לפסקת ההצבעה, או קוד המקור שלה</h2>
+    <textarea id="src" spellcheck="false" aria-label="קישור לפסקת ההצבעה או קוד המקור שלה" placeholder="https://he.wikipedia.org/wiki/ויקיפדיה:פרלמנט#הצבעה_על_סעיף_1">====הצבעה (שולצה א'-ג')====
+# אבג [[משתמש:דוגמה 1|דוגמה 1]] • [[שיחת משתמש:דוגמה 1|שיחה]] 10:00, 1 בינואר 2026 (IST)
+# אבג. [[משתמש:דוגמה 2|דוגמה 2]] • [[שיחת משתמש:דוגמה 2|שיחה]] 10:05, 1 בינואר 2026 (IST)
+# באג [[משתמש:דוגמה 3|דוגמה 3]] • [[שיחת משתמש:דוגמה 3|שיחה]] 10:10, 1 בינואר 2026 (IST)
+# בגא. מעדיף את הנוסח המצומצם. [[משתמש:דוגמה 4|דוגמה 4]] • [[שיחת משתמש:דוגמה 4|שיחה]] 10:15, 1 בינואר 2026 (IST)
+#: למה לא לאחד את א' וב'? [[משתמש:דוגמה 5|דוגמה 5]] • [[שיחת משתמש:דוגמה 5|שיחה]] 10:20, 1 בינואר 2026 (IST)
+# ג-א-ב [[משתמש:דוגמה 6|דוגמה 6]] • [[שיחת משתמש:דוגמה 6|שיחה]] 10:25, 1 בינואר 2026 (IST)
+# '''גבא''' [[משתמש:דוגמה 7|דוגמה 7]] • [[שיחת משתמש:דוגמה 7|שיחה]] 10:30, 1 בינואר 2026 (IST)
+# א [[משתמש:דוגמה 8|דוגמה 8]] • [[שיחת משתמש:דוגמה 8|שיחה]] 10:35, 1 בינואר 2026 (IST)
+# בא [[משתמש:דוגמה 9|דוגמה 9]] • [[שיחת משתמש:דוגמה 9|שיחה]] 10:40, 1 בינואר 2026 (IST)
+# אגב [[משתמש:דוגמה 10|דוגמה 10]] • [[שיחת משתמש:דוגמה 10|שיחה]] 10:45, 1 בינואר 2026 (IST)</textarea>
+    <div class="row">
+      <button id="go" class="primary" type="button">חשב</button>
+      <label for="opts">אפשרויות:</label>
+      <input id="opts" type="text" placeholder="זיהוי אוטומטי" aria-describedby="opts-hint">
+      <span id="opts-hint" class="msg"></span>
+      <span id="load" class="msg" role="status"></span>
+    </div>
+    <div class="row">
+      <label for="sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label>
+      <input id="sq" type="text" placeholder="ללא" style="width:4em" aria-describedby="sq-hint">
+      <label for="maj">רוב מיוחס (%):</label>
+      <input id="maj" type="text" value="55" style="width:4em">
+      <span id="sq-hint" class="msg">אם ממלאים אות, אפשרות אחרת יכולה לנצח רק אם קיבלה לפחות את הרוב המיוחס שבשדה בהשוואה ישירה מול המצב הקיים.</span>
+    </div>
+  </section>
+
+  <section id="out" class="box" aria-live="polite" aria-labelledby="out-h">
+    <h2 id="out-h">התוצאה</h2>
+    <div id="verdict" class="verdict"></div>
+    <p id="summary" class="msg"></p>
+    <div id="quals" class="scroll"></div>
+    <div id="pairs" class="scroll"></div>
+    <details>
+      <summary>קלט למחשבון schulz.webfort.cz (עם מקפים)</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
+        <pre id="calc"></pre>
+        <div class="row"><button id="copy" class="ghost" type="button">העתק</button><span id="copied" class="msg" role="status"></span></div>
+      </div>
+    </details>
+    <details>
+      <summary id="ballots-sum">הדירוגים שזוהו</summary>
+      <div class="scroll" style="margin-top:8px"><table class="ballots" id="ballots"></table></div>
+    </details>
+  </section>
+  <p class="msg">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג: בלי מפרידים, עם נקודה, עם מקפים, בהדגשה, דירוג חלקי והערה אחרי הדירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>
+</div>
+
+<script>
+
+async function sectionFromUrl(raw){
+  const m = raw.trim().match(/^https?:\/\/([a-z\-]+)\.wikipedia\.org\/(?:wiki\/([^?#]+)|w\/index\.php\?(?:[^#]*&)?title=([^&#]+))[^#]*(?:#(.+))?$/i);
+  if(!m) return null;
+  const host = m[1].toLowerCase() + ".wikipedia.org";
+  const title = decodeURIComponent((m[2] || m[3]).replace(/\+/g, " ")).replace(/_/g, " ");
+  const anchor = m[4] ? decodeURIComponent(m[4]).replace(/_/g, " ") : "";
+  const api = "https://" + host + "/w/api.php?origin=*&format=json&formatversion=2&";
+  let section = null;
+  if(anchor){
+    const r = await fetch(api + "action=parse&prop=sections&redirects=1&page=" + encodeURIComponent(title)).then(r => r.json());
+    if(r.error) throw new Error("הדף \"" + title + "\" לא נמצא.");
+    const s = r.parse.sections.find(s => s.anchor.replace(/_/g, " ") === anchor || s.line.replace(/<[^>]+>/g, "") === anchor);
+    if(!s) throw new Error("לא נמצאה בדף פסקה בשם \"" + anchor + "\".");
+    if(!/^\d+$/.test(s.index)) throw new Error("הפסקה מגיעה מתבנית מוכללת ולא מהדף עצמו. פתחו את הדף שבו היא כתובה והעתיקו משם את הקישור.");
+    section = s.index;
+  }
+  const q = await fetch(api + "action=query&prop=revisions&rvprop=content&rvslots=main&redirects=1&titles=" + encodeURIComponent(title) + (section ? "&rvsection=" + section : "")).then(r => r.json());
+  const page = q.query && q.query.pages && q.query.pages[0];
+  if(!page || page.missing) throw new Error("הדף \"" + title + "\" לא נמצא.");
+  return {text: page.revisions[0].slots.main.content, title, anchor};
+}
+
+const HEB = "אבגדהוזחטיכלמנסעפצקרשת".split("");
+const LAT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const SEP = /[\s\-.,;>׳'’]/;
+
+function voteLines(text){
+  const lines = text.split(/\r?\n/);
+  const hashed = lines.filter(l => /^#(?![:#*])/.test(l));
+  return hashed.length ? hashed : lines.filter(l => l.trim());
+}
+function voterOf(line){
+  const m = [...line.matchAll(/\[\[(?:משתמש|מש|User):([^|\]\/]+)/gi)];
+  return m.length ? m[m.length-1][1].replace(/&#39;/g,"'").replace(/_/g," ").trim() : "";
+}
+function body(line){ return line.replace(/^#/, "").replace(/'''?/g, "").replace(/&rlm;|&lrm;|‏|‎/g, ""); }
+function leadRun(line, alphabet){
+  let out = "";
+  for(const ch of body(line).trimStart()){
+    if(alphabet.includes(ch.toUpperCase())) out += ch.toUpperCase();
+    else if(SEP.test(ch)) continue;
+    else break;
+  }
+  return out;
+}
+function detectOptions(lines){
+  for(const alpha of [HEB, LAT]){
+    const runs = lines.map(l => leadRun(l, alpha)).filter(Boolean);
+    if(!runs.length) continue;
+    const opts = [];
+    for(const ch of alpha){
+      const n = runs.filter(r => r.includes(ch)).length;
+      if(n >= Math.max(1, runs.length * 0.2)) opts.push(ch); else break;
+    }
+    if(opts.length >= 2) return opts;
+  }
+  return null;
+}
+function ranking(line, opts){
+  const seen = [];
+  for(const ch of body(line).trimStart()){
+    const c = ch.toUpperCase();
+    if(opts.includes(c)){ if(!seen.includes(c)) seen.push(c); }
+    else if(SEP.test(ch)) continue;
+    else break;
+  }
+  return seen;
+}
+function schulze(opts, ballots){
+  const n = opts.length, d = opts.map(()=>opts.map(()=>0));
+  for(const b of ballots){
+    const pos = opts.map(o => { const i = b.indexOf(o); return i < 0 ? Infinity : i; });
+    for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(i!==j && pos[i] < pos[j]) d[i][j]++;
+  }
+  const p = opts.map((_,i)=>opts.map((_,j)=> i!==j && d[i][j] > d[j][i] ? d[i][j] : 0));
+  for(let k=0;k<n;k++) for(let i=0;i<n;i++) if(i!==k) for(let j=0;j<n;j++) if(j!==i && j!==k)
+    p[i][j] = Math.max(p[i][j], Math.min(p[i][k], p[k][j]));
+  const wins = opts.map((_,i)=>opts.filter((_,j)=> i!==j && p[i][j] > p[j][i]).length);
+  const order = opts.map((_,i)=>i).sort((a,b)=> wins[b]-wins[a] || a-b);
+  const groups = [];
+  for(const i of order){
+    const g = groups[groups.length-1];
+    if(g && wins[g[0]] === wins[i] && p[i][g[0]] === p[g[0]][i]) g.push(i); else groups.push([i]);
+  }
+  return {d, p, groups};
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const lbl = o => HEB.includes(o) ? o + "'" : o;
+
+async function run(){
+  let text = document.getElementById("src").value;
+  const load = document.getElementById("load");
+  load.textContent = "";
+  if(/^\s*https?:\/\//.test(text)){
+    load.textContent = "טוען מוויקיפדיה…";
+    try{
+      const got = await sectionFromUrl(text);
+      if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
+      text = got.text;
+      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)");
+    }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
+  }
+  const lines = voteLines(text);
+  const typed = document.getElementById("opts").value.replace(/[\s,\-]/g,"").toUpperCase().split("").filter(Boolean);
+  const opts = typed.length >= 2 ? typed : detectOptions(lines);
+  const hint = document.getElementById("opts-hint");
+  const verdict = document.getElementById("verdict"), summary = document.getElementById("summary");
+  if(!opts){
+    verdict.innerHTML = ""; document.getElementById("pairs").innerHTML = ""; document.getElementById("quals").innerHTML = ""; document.getElementById("calc").textContent = ""; document.getElementById("ballots").innerHTML = "";
+    summary.textContent = "לא זוהו דירוגים. ודאו שכל קול מתחיל ב-# ובאותיות האפשרויות, או כתבו את האפשרויות בשדה (למשל אבגד).";
+    hint.textContent = ""; return;
+  }
+  hint.textContent = typed.length >= 2 ? "" : "זוהו אוטומטית: " + opts.join("");
+  const rows = lines.map(l => ({voter: voterOf(l), rank: ranking(l, opts), line: l}));
+  const ballots = rows.filter(r => r.rank.length).map(r => r.rank);
+  const bad = rows.filter(r => !r.rank.length);
+  const full = schulze(opts, ballots), d = full.d;
+  // Supermajority (Debian-style): an option stays only if it beats the status quo head-to-head by the required share; Schulze then runs on what stays.
+  const sqCh = document.getElementById("sq").value.trim().toUpperCase();
+  const majPct = parseFloat(document.getElementById("maj").value);
+  const qualsEl = document.getElementById("quals");
+  let groups = full.groups, dropped = [], sqNote = "";
+  qualsEl.innerHTML = "";
+  if(sqCh){
+    const s = opts.indexOf(sqCh);
+    if(s < 0 || !(majPct > 0 && majPct < 100)){
+      sqNote = s < 0 ? " האות של המצב הקיים \"" + sqCh + "\" אינה בין האפשרויות, ולכן חושב בלי רוב מיוחס." : " הרוב המיוחס צריך להיות מספר בין 0 ל-100, ולכן חושב בלי רוב מיוחס.";
+    }else{
+      const keep = [], qrows = [];
+      opts.forEach((o, i) => {
+        if(i === s){ keep.push(i); return; }
+        const tot = d[i][s] + d[s][i], share = tot ? d[i][s] / tot * 100 : 0;
+        const ok = tot > 0 && share >= majPct;
+        (ok ? keep : dropped).push(i);
+        qrows.push('<tr><th>' + esc(lbl(o)) + '</th><td class="num">' + d[i][s] + '</td><td class="num">' + d[s][i] + '</td><td class="num' + (ok ? ' w' : '') + '">' + share.toFixed(1) + '%</td><td>' + (ok ? 'יכולה לנצח' : 'לא יכולה לנצח') + '</td></tr>');
+      });
+      qualsEl.innerHTML = '<table><caption class="msg" style="caption-side:top;text-align:right">השוואה ישירה מול המצב הקיים (' + esc(lbl(sqCh)) + '), נדרשים ' + majPct + '% לפחות; מי שלא דירג אף אחת מהשתיים אינו נספר</caption><tr><th>אפשרות</th><th>העדיפו אותה</th><th>העדיפו את ' + esc(lbl(sqCh)) + '</th><th>אחוז</th><th></th></tr>' + qrows.join("") + '</table>';
+      const sub = schulze(keep.map(i => opts[i]), ballots.map(b => b.filter(x => keep.some(i => opts[i] === x))));
+      groups = sub.groups.map(g => g.map(k => keep[k]));
+      if(dropped.length) groups.push(dropped);
+    }
+  }
+
+  verdict.innerHTML = groups.map((g, k) => {
+    const isDrop = dropped.length && g === groups[groups.length-1];
+    return '<span class="rank' + (k===0 ? ' first' : '') + '">' + (isDrop ? 'לא יכולות לנצח: ' : (k+1) + '. ') + g.map(i => esc(lbl(opts[i]))).join(isDrop ? ", " : " = ") +
+    (g.length > 1 && !isDrop ? ' <small>תיקו</small>' : '') + '</span>';
+  }).join('<span class="sep">›</span>');
+  const top = groups[0];
+  summary.textContent = ballots.length + " דירוגים." + (top.length === 1
+    ? " אפשרות " + lbl(opts[top[0]]) + " נבחרה בשיטת שולצה" + (sqCh && qualsEl.innerHTML ? " עם רוב מיוחס של " + majPct + "% מול המצב הקיים." : ".")
+    : " אין מנצחת יחידה: תיקו בין " + top.map(i => lbl(opts[i])).join(" ו") + ".") + sqNote +
+    (bad.length ? " " + bad.length + " שורות לא זוהו כדירוג (מסומנות ברשימה)." : "");
+
+  let t = '<table><caption class="msg" style="caption-side:top;text-align:right">כמה מצביעים העדיפו את אפשרות השורה על אפשרות העמודה</caption><tr><th></th>' +
+    opts.map(o => '<th>על פני ' + esc(lbl(o)) + '</th>').join("") + '</tr>';
+  opts.forEach((o,i) => {
+    t += '<tr><th>העדיפו ' + esc(lbl(o)) + '</th>' + opts.map((_,j) => i===j ? '<td>–</td>' :
+      '<td class="num' + (d[i][j] > d[j][i] ? ' w' : '') + '">' + d[i][j] + '</td>').join("") + '</tr>';
+  });
+  document.getElementById("pairs").innerHTML = t + '</table>';
+
+  document.getElementById("calc").textContent = ballots.map(b => b.join("-")).join("\n");
+  document.getElementById("ballots-sum").textContent = "הדירוגים שזוהו (" + ballots.length + (bad.length ? ", ועוד " + bad.length + " שלא זוהו" : "") + ")";
+  document.getElementById("ballots").innerHTML = '<tr><th>מצביע</th><th>דירוג</th></tr>' + rows.map(r =>
+    '<tr' + (r.rank.length ? '' : ' class="bad"') + '><td>' + esc(r.voter || "(ללא חתימה)") + '</td><td class="r">' +
+    (r.rank.length ? esc(r.rank.join(" > ")) : 'לא זוהה: ' + esc(r.line.slice(0,60))) + '</td></tr>').join("");
+  document.getElementById("copied").textContent = "";
+}
+
+document.getElementById("go").addEventListener("click", run);
+document.getElementById("copy").addEventListener("click", () => {
+  const pre = document.getElementById("calc"), s = document.getElementById("copied");
+  navigator.clipboard.writeText(pre.textContent).then(() => { s.textContent = "הועתק."; }).catch(() => {
+    const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    s.textContent = "סומן. העתיקו עם Ctrl+C.";
+  });
+});
+run();
+</script>
+
+</body>
+</html>
