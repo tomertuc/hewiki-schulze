@@ -475,7 +475,10 @@
 		}
 		$load.text( 'טוען…' );
 		loadSection( target ).then( function ( text ) {
-			$load.text( 'נטען: ' + target.title + ( target.anchor ? ' › ' + target.anchor : ' (כל הדף)' ) );
+			$load.text( 'נטען: ' + target.title + ( target.anchor ? ' › ' + target.anchor : ' (כל הדף)' ) +
+				'. אפשר לתקן את הטקסט בתיבה וללחוץ שוב על חשב.' );
+			$root.find( '#schulze-src' ).val( text );
+			$root.find( '.schulze-example-note' ).remove();
 			render( $root, text );
 		}, function ( e ) {
 			$load.text( 'הטעינה נכשלה: ' + ( ( e && e.message ) || e ) );
@@ -519,6 +522,9 @@
 		if ( vote ) {
 			$root.find( '.schulze-example-note' ).remove();
 		}
+		$root.find( '#schulze-src' ).one( 'input', function () {
+			$root.find( '.schulze-example-note' ).remove();
+		} );
 		$root.find( '#schulze-sq' ).val( mw.util.getParamValue( 'sq' ) || '' );
 		$root.find( '#schulze-maj' ).val( mw.util.getParamValue( 'maj' ) || '55' );
 		$root.find( '#schulze-go' ).on( 'click', function () {
