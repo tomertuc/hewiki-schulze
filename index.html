@@ -147,7 +147,6 @@ async function sectionFromUrl(raw){
 
 const HEB = "אבגדהוזחטיכלמנסעפצקרשת".split("");
 const LAT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-const SEP = /[\s\-.,;>׳'’]/;
 
 function voteLines(text){
   const lines = text.split(/\r?\n/);
@@ -159,15 +158,32 @@ function voterOf(line){
   return m.length ? m[m.length-1][1].replace(/&#39;/g,"'").replace(/_/g," ").trim() : "";
 }
 function body(line){ return line.replace(/^#/, "").replace(/'''?/g, "").replace(/&rlm;|&lrm;|‏|‎/g, ""); }
-function leadRun(line, alphabet){
-  let out = "";
-  for(const ch of body(line).trimStart()){
-    if(alphabet.includes(ch.toUpperCase())) out += ch.toUpperCase();
-    else if(SEP.test(ch)) continue;
-    else break;
+// The ranking is read word by word: a word made only of option letters and separators ("אגב.", "ב-א-ג", "ג(דב)")
+// is part of it, and the first other word ends it, so "א. גם כך" stays א. A ranking glued to the signature
+// ("אבגד[[משתמש:…") keeps its letters, but not one glued to a word in the same script ("גם").
+// A ballot is a list of units; a unit is one letter, or the letters of a tie written in parentheses ("(אב)").
+const TOKSEP = /[\-.,;>׳'’()\/]/;
+function rankUnits(line, set){
+  const script = /[\u05d0-\u05ea]/.test(set[0]) ? /[\u05d0-\u05ea]/ : /[A-Za-z]/;
+  const out = []; let group = null;
+  for(const tok of body(line).trim().split(/\s+/)){
+    const chars = Array.from(tok), got = []; let j = 0, lastSep = false;
+    for(; j < chars.length; j++){
+      const ch = chars[j];
+      if(set.includes(ch.toUpperCase())){ (group || got).push(ch.toUpperCase()); lastSep = false; }
+      else if(ch === "("){ group = []; lastSep = true; }
+      else if(ch === ")"){ if(group && group.length) got.push(group.join("")); group = null; lastSep = true; }
+      else if(TOKSEP.test(ch)) lastSep = true;
+      else break;
+    }
+    if(j === chars.length){ out.push(...got); continue; }
+    if(got.length && (lastSep || !script.test(chars[j]))) out.push(...got);
+    break;
   }
+  if(group && group.length) out.push(group.join(""));
   return out;
 }
+function leadRun(line, alphabet){ return rankUnits(line, alphabet).join(""); }
 function detectOptions(lines){
   for(const alpha of [HEB, LAT]){
     const runs = lines.map(l => leadRun(l, alpha)).filter(Boolean);
@@ -183,18 +199,14 @@ function detectOptions(lines){
 }
 function ranking(line, opts){
   const seen = [];
-  for(const ch of body(line).trimStart()){
-    const c = ch.toUpperCase();
-    if(opts.includes(c)){ if(!seen.includes(c)) seen.push(c); }
-    else if(SEP.test(ch)) continue;
-    else break;
-  }
-  return seen;
+  return rankUnits(line, opts).map(u => Array.from(u).filter(c => seen.includes(c) ? false : (seen.push(c), true)).join("")).filter(Boolean);
 }
+const posOf = (b, o) => { const i = b.findIndex(u => u.includes(o)); return i < 0 ? Infinity : i; };
+const fmt = (b, sep) => b.map(u => Array.from(u).join("=")).join(sep);
 function schulze(opts, ballots){
   const n = opts.length, d = opts.map(()=>opts.map(()=>0));
   for(const b of ballots){
-    const pos = opts.map(o => { const i = b.indexOf(o); return i < 0 ? Infinity : i; });
+    const pos = opts.map(o => posOf(b, o));
     for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(i!==j && pos[i] < pos[j]) d[i][j]++;
   }
   const p = opts.map((_,i)=>opts.map((_,j)=> i!==j && d[i][j] > d[j][i] ? d[i][j] : 0));
@@ -260,7 +272,7 @@ async function run(){
         qrows.push('<tr><th>' + esc(lbl(o)) + '</th><td class="num">' + d[i][s] + '</td><td class="num">' + d[s][i] + '</td><td class="num' + (ok ? ' w' : '') + '">' + share.toFixed(1) + '%</td><td>' + (ok ? 'יכולה לנצח' : 'לא יכולה לנצח') + '</td></tr>');
       });
       qualsEl.innerHTML = '<table><caption class="msg" style="caption-side:top;text-align:right">השוואה ישירה מול המצב הקיים (' + esc(lbl(sqCh)) + '), נדרשים ' + majPct + '% לפחות; מי שלא דירג אף אחת מהשתיים אינו נספר</caption><tr><th>אפשרות</th><th>העדיפו אותה</th><th>העדיפו את ' + esc(lbl(sqCh)) + '</th><th>אחוז</th><th></th></tr>' + qrows.join("") + '</table>';
-      const sub = schulze(keep.map(i => opts[i]), ballots.map(b => b.filter(x => keep.some(i => opts[i] === x))));
+      const sub = schulze(keep.map(i => opts[i]), ballots);
       groups = sub.groups.map(g => g.map(k => keep[k]));
       if(dropped.length) groups.push(dropped);
     }
@@ -285,11 +297,11 @@ async function run(){
   });
   document.getElementById("pairs").innerHTML = t + '</table>';
 
-  document.getElementById("calc").textContent = ballots.map(b => b.join("-")).join("\n");
+  document.getElementById("calc").textContent = ballots.map(b => fmt(b, "-")).join("\n");
   document.getElementById("ballots-sum").textContent = "הדירוגים שזוהו (" + ballots.length + (bad.length ? ", ועוד " + bad.length + " שלא זוהו" : "") + ")";
   document.getElementById("ballots").innerHTML = '<tr><th>מצביע</th><th>דירוג</th></tr>' + rows.map(r =>
     '<tr' + (r.rank.length ? '' : ' class="bad"') + '><td>' + esc(r.voter || "(ללא חתימה)") + '</td><td class="r">' +
-    (r.rank.length ? esc(r.rank.join(" > ")) : 'לא זוהה: ' + esc(r.line.slice(0,60))) + '</td></tr>').join("");
+    (r.rank.length ? esc(fmt(r.rank, " > ")) : 'לא זוהה: ' + esc(r.line.slice(0,60))) + '</td></tr>').join("");
   document.getElementById("copied").textContent = "";
 }
 

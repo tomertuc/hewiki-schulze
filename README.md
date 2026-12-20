@@ -28,14 +28,24 @@ The method is explained in Hebrew at
 The repository follows the Toolforge build-service layout for a static site
 (`Procfile`, `uwsgi.ini`, `requirements.txt`).
 
+    scp index.html login.toolforge.org:/tmp/hewiki-schulze-index.html
     ssh login.toolforge.org
     become hewiki-schulze
-    toolforge build start https://gitlab.wikimedia.org/toolforge-repos/hewiki-schulze.git
-    toolforge webservice buildservice start --mount=none   # first time
-    toolforge webservice buildservice restart              # after a new build
+    cp /tmp/hewiki-schulze-index.html ~/public_html/index.html
 
 Fonts are loaded through the Toolforge fonts proxy, so the page makes no
 request to a server outside Wikimedia.
+
+## User script
+
+`userscript/schulze.js` is the same calculator as a MediaWiki user script,
+published as <https://he.wikipedia.org/wiki/משתמש:Tomer_T/schulze.js>. Load it
+from your `common.js`:
+
+    importScript('משתמש:Tomer T/schulze.js');
+
+It adds a "חשב בשולצה" link next to voting sections on Parliament and
+disputed-articles pages, and runs on `מיוחד:דף ריק/שולצה`.
 
 ## Licence
 
