@@ -50,6 +50,8 @@
 		} );
 	}
 
+	/* On any page but the tool page: on the Parliament pages and the disputed articles list,
+	   add the links once the content is ready (and again whenever it is redrawn), then stop. */
 	if ( mw.config.get( 'wgCanonicalSpecialPageName' ) !== 'Blankpage' ) {
 		var ns = mw.config.get( 'wgNamespaceNumber' ), title = mw.config.get( 'wgTitle' );
 		if ( mw.config.get( 'wgAction' ) === 'view' && ( ns === 4 || ns === 5 ) && /^(פרלמנט|רשימת ערכים במחלוקת)/.test( title ) ) {
@@ -59,14 +61,20 @@
 		}
 		return;
 	}
+	/* The tool lives at Special:BlankPage/שולצה or Special:BlankPage/schulze; any other subpage is left alone. */
 	var sub = mw.config.get( 'wgPageName' ).split( '/' ).slice( 1 ).join( '/' ).replace( /_/g, ' ' ).toLowerCase();
 	if ( sub !== 'שולצה' && sub !== 'schulze' ) {
 		return;
 	}
 
+	/* The option letters, in order: א is the first option, ב the second, and so on.
+	   A vote may use Hebrew or Latin letters, not a mix. */
 	var HEB = 'אבגדהוזחטיכלמנסעפצקרשת'.split( '' );
 	var LAT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split( '' );
 
+	/* A made-up vote shown when the page opens with no link. Each line is a common way of writing a ranking:
+	   plain, ending with a period, followed by a comment, a reply (#:, not counted), with dashes, in bold,
+	   a single option and partial rankings. */
 	var EXAMPLE = [
 		'====הצבעה (שולצה א\'-ג\')====',
 		'# אבג [[משתמש:דוגמה 1|דוגמה 1]] 10:00, 1 בינואר 2026 (IST)',
@@ -104,6 +112,7 @@
 		'.schulze-tool details summary{cursor:pointer;color:var(--color-progressive,#36c);font-weight:bold}'
 	].join( '\n' );
 
+	/* esc: any value as safe HTML. lbl: an option as shown to the reader, with a geresh after a Hebrew letter (א'). */
 	function esc( s ) {
 		return mw.html.escape( String( s ) );
 	}
@@ -111,7 +120,11 @@
 		return HEB.indexOf( o ) >= 0 ? o + '\'' : o;
 	}
 
-	/* Input: a URL of a wiki page (any Wikipedia), or a local title, with an optional #section. */
+	/* Input: a URL of a wiki page (any Wikipedia), or a local title, with an optional #section.
+	   Returns { host, title, anchor } (anchor is '' for the whole page), or null if the text is not a link.
+	   A URL may be /wiki/Title or /w/index.php?title=Title. A bare title is accepted only as one line
+	   that contains ':' or '#' and no '[[', so that a ranking line such as "אבג" is never taken for a title.
+	   Underscores become spaces, as in the page's own anchors. */
 	function parseTarget( raw ) {
 		var s = raw.trim(), m, host, title, anchor;
 		m = s.match( /^https?:\/\/([a-z\-]+\.wikipedia\.org)\/(?:wiki\/([^?#]+)|w\/index\.php\?(?:[^#]*&)?title=([^&#]+))[^#]*(?:#(.+))?$/i );
@@ -129,6 +142,8 @@
 		return { host: host, title: title.replace( /_/g, ' ' ).trim(), anchor: anchor.replace( /_/g, ' ' ).trim() };
 	}
 
+	/* Reads from the API of the given wiki. The wiki the user is on goes through mw.Api;
+	   another wiki gets an anonymous cross site request (origin=*), which is enough for reading. */
 	function apiGet( host, params ) {
 		params.format = 'json';
 		params.formatversion = 2;
@@ -141,6 +156,11 @@
 		} );
 	}
 
+	/* The wikitext of the section the link points to, or of the whole page when it has no #section.
+	   First action=parse lists the page's sections, and the anchor is matched against each section's anchor
+	   or its heading text. Its index is the number rvsection needs. A section that comes from a transcluded page
+	   has an index like "T-2", which rvsection cannot read, so the user is told to open that page instead.
+	   Then the section's current text is read. Failures are thrown as Errors with a message for the status line. */
 	function loadSection( t ) {
 		var p = t.anchor ? apiGet( t.host, { action: 'parse', prop: 'sections', redirects: 1, page: t.title } ).then( function ( r ) {
 			if ( r.error ) {
@@ -172,6 +192,8 @@
 		} );
 	}
 
+	/* The lines that are votes: those that start with # but not #:, ## or #* (replies and sub lists).
+	   If no line starts with #, the text is taken as bare rankings, one on each line that is not empty. */
 	function voteLines( text ) {
 		var lines = text.split( /\r?\n/ );
 		var hashed = lines.filter( function ( l ) {
@@ -181,6 +203,8 @@
 			return l.trim();
 		} );
 	}
+	/* The voter is the last user link in the line, since the signature comes last
+	   (a user named earlier in the comment is not the voter). A link to a subpage is cut at the '/'. */
 	function voterOf( line ) {
 		var re = /\[\[(?:משתמש|משתמשת|מש|User):([^|\]\/]+)/gi, m, last = '';
 		while ( ( m = re.exec( line ) ) ) {
@@ -188,6 +212,8 @@
 		}
 		return last.replace( /&#39;/g, '\'' ).replace( /_/g, ' ' ).trim();
 	}
+	/* The line without its leading #, bold and italic quotes, and direction marks,
+	   which would otherwise sit between the letters of a ranking. */
 	function body( line ) {
 		return line.replace( /^#/, '' ).replace( /'''?/g, '' ).replace( /&rlm;|&lrm;|\u200f|\u200e/g, '' );
 	}
@@ -195,6 +221,9 @@
 	   ("אגב.", "ב-א-ג", "ג(דב)") is part of it, and the first other word ends it, so a comment
 	   like "א. גם כך" stays א. A ranking glued to the signature ("אבגד[[משתמש:...") keeps its
 	   letters, but not one glued to a word in the same script ("גם"). */
+	/* Returns the ranking as units in order: "ב(אג)ד" gives [ 'ב', 'אג', 'ד' ]. set is the letters allowed
+	   (a whole alphabet when detecting, the vote's options when counting); script is that alphabet,
+	   used to tell a ranking glued to a signature from a ranking glued to a word. */
 	var TOKSEP = /[\-.,;>׳'’()\/]/;
 	function rankChars( line, set ) {
 		var script = /[\u05d0-\u05ea]/.test( set[ 0 ] ) ? /[\u05d0-\u05ea]/ : /[A-Za-z]/;
@@ -229,22 +258,37 @@
 				}
 			}
 			if ( j === chars.length ) {
+				/* The whole word is letters and separators: keep it and read the next word. */
 				out = out.concat( got );
 				continue;
 			}
+			/* The word stops at chars[ j ]. Its letters count only if a separator came just before
+			   ("א.גם") or the stopping character is of another script ("אבגד[[משתמש"). */
 			if ( got.length && ( lastSep || !script.test( chars[ j ] ) ) ) {
 				out = out.concat( got );
 			}
 			break;
 		}
+		/* A parenthesis left open at the end of the ranking still makes a tie. */
 		if ( group && group.length ) {
 			out.push( group.join( '' ) );
 		}
 		return out;
 	}
+	/* The ranking's letters as one string, ties included ("ב(אג)" gives "באג"); used only to detect the options. */
 	function leadRun( line, alphabet ) {
 		return rankChars( line, alphabet ).join( '' );
 	}
+	/* Guesses the options when the options field is empty. Hebrew is tried first, then Latin.
+	   Every line's ranking is read with the whole alphabet allowed. Then the alphabet is walked from its first
+	   letter: a letter is an option if it appears in at least a fifth of the rankings (and at least once),
+	   and the first letter that does not stops the walk. A fifth, and not every ranking, because partial rankings
+	   often leave out the last options.
+	   So the options must run from א (or A) without a gap: a vote on ב and ג only finds nothing, and if a middle
+	   option (ד of א to ו) is ranked by fewer than a fifth, ה and ו are dropped with it. In those cases the
+	   user types the options in the field. A letter that only a few lines use, as in a comment that happens to
+	   start with "אבגדה", does not add an option.
+	   If an alphabet gives fewer than two options, the next one is tried; null if neither gives two. */
 	function detectOptions( lines ) {
 		var alphas = [ HEB, LAT ], a, runs, opts, i, ch, n;
 		for ( a = 0; a < alphas.length; a++ ) {
@@ -272,6 +316,8 @@
 		}
 		return null;
 	}
+	/* The ballot in the vote's options: letters that are not options are ignored, a letter written twice
+	   counts only where it first appears ("אבא" is א then ב), and units left empty are dropped. */
 	function ranking( line, opts ) {
 		var seen = [];
 		return rankChars( line, opts ).map( function ( u ) {
@@ -284,7 +330,10 @@
 			} ).join( '' );
 		} ).filter( Boolean );
 	}
-	/* A ballot is a list of units; the letters of one unit are tied. */
+	/* A ballot is a list of units; the letters of one unit are tied.
+	   posOf: the place of option o in ballot b. An option the voter did not rank is placed after all
+	   the ranked ones (Infinity), and the options of one unit share a place.
+	   fmt: a ballot as text, the tied letters joined by '=' ("א=ב-ג"). */
 	function posOf( b, o ) {
 		for ( var i = 0; i < b.length; i++ ) {
 			if ( b[ i ].indexOf( o ) >= 0 ) {
@@ -299,7 +348,12 @@
 		} ).join( sep );
 	}
 
-	/* d[i][j]: voters who ranked i above j (an unranked option counts as last). p: strongest paths. */
+	/* d[i][j]: voters who ranked i above j (an unranked option counts as last; two unranked ones are equal).
+	   p[i][j]: the strength of the strongest path from i to j. A link i→j exists when i beats j head to head
+	   (d[i][j] > d[j][i]), and its strength is d[i][j], the votes for the winner. A path is as strong as
+	   its weakest link. Computed Floyd–Warshall style: for every option k, a path through k is as strong
+	   as the weaker of its two halves, and it replaces the current one if stronger.
+	   groups: the tiers, best first, as indexes into opts. */
 	function schulze( opts, ballots ) {
 		var n = opts.length, d = [], p = [], i, j, k, rest, top, groups = [];
 		for ( i = 0; i < n; i++ ) {
@@ -357,6 +411,11 @@
 		return { d: d, p: p, groups: groups };
 	}
 
+	/* Counts the text and fills the result box. The options are the letters typed in the field (two or more),
+	   or else the detected ones. Lines with no ranking are listed and marked, and not counted.
+	   With a status quo letter, each other option is compared head to head with it; an option below the
+	   threshold is dropped (shown last as "cannot win"), and Schulze is run again on the rest with the
+	   status quo among them. Without a letter, it is plain Schulze. */
 	function render( $root, text ) {
 		var $ = function ( sel ) {
 			return $root.find( sel );
@@ -392,6 +451,7 @@
 		if ( sqCh ) {
 			var s = opts.indexOf( sqCh );
 			if ( s < 0 ) {
+				/* A wrong letter or threshold: compute without a supermajority, and say so. */
 				sqNote = ' האות של המצב הקיים "' + sqCh + '" אינה בין האפשרויות, ולכן חושב בלי רוב מיוחס.';
 			} else if ( !( majPct > 0 && majPct < 100 ) ) {
 				sqNote = ' הרוב המיוחס צריך להיות מספר בין 0 ל-100, ולכן חושב בלי רוב מיוחס.';
@@ -403,6 +463,8 @@
 						keep.push( i );
 						return;
 					}
+					/* A voter who ranked neither option placed them equally and is in neither count,
+					   so is left out of the share. */
 					var tot = d[ i ][ s ] + d[ s ][ i ], share = tot ? d[ i ][ s ] / tot * 100 : 0;
 					var ok = tot > 0 && share >= majPct;
 					( ok ? keep : dropped ).push( i );
@@ -425,6 +487,7 @@
 			}
 		}
 
+		/* The verdict line: the tiers in order, ties joined by '=', and the dropped options last. */
 		$( '#schulze-verdict' ).html( groups.map( function ( g, k ) {
 			var isDrop = dropped.length && k === groups.length - 1;
 			return '<span class="rank' + ( k === 0 ? ' first' : '' ) + '">' + ( isDrop ? 'לא יכולות לנצח: ' : ( k + 1 ) + '. ' ) +
@@ -442,6 +505,7 @@
 			} ).join( ' ו' ) + '.' ) + sqNote +
 			( bad.length ? ' ' + bad.length + ' שורות לא זוהו כדירוג (מסומנות ברשימה).' : '' ) );
 
+		/* The head to head table, the whole vote (before any option is dropped); a win is shaded. */
 		var t = '<table class="wikitable"><caption>כמה מצביעים העדיפו את אפשרות השורה על אפשרות העמודה</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>על פני ' + esc( lbl( o ) ) + '</th>';
@@ -453,6 +517,7 @@
 		} );
 		$( '#schulze-pairs' ).html( t + '</table>' );
 
+		/* The ballots in the format of schulz.webfort.cz, for checking the result there, and the voters' list. */
 		$( '#schulze-calc' ).text( ballots.map( function ( b ) {
 			return fmt( b, '-' );
 		} ).join( '\n' ) );
@@ -495,6 +560,9 @@
 		render( $root, raw );
 	}
 
+	/* Builds the tool page: the instructions, the input box and the result box, then counts once.
+	   URL parameters: vote (a link or page#section, put in the box and loaded at once), sq (the status
+	   quo letter) and maj (the threshold, 55 if absent). The section links on vote pages use vote. */
 	function build() {
 		var title = 'מחשבון שולצה להצבעות';
 		document.title = title + ' – ' + mw.config.get( 'wgSiteName' );
@@ -557,6 +625,7 @@
 		run( $root );
 	}
 
+	/* codex-styles gives the buttons the look of the site's own; a wiki without it gets plain buttons. */
 	mw.loader.using( [ 'mediawiki.api', 'mediawiki.util', 'codex-styles' ] ).then( function () {
 		$( build );
 	}, function () {
