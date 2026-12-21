@@ -217,12 +217,14 @@ function schulze(opts, ballots){
   const p = opts.map((_,i)=>opts.map((_,j)=> i!==j && d[i][j] > d[j][i] ? d[i][j] : 0));
   for(let k=0;k<n;k++) for(let i=0;i<n;i++) if(i!==k) for(let j=0;j<n;j++) if(j!==i && j!==k)
     p[i][j] = Math.max(p[i][j], Math.min(p[i][k], p[k][j]));
-  const wins = opts.map((_,i)=>opts.filter((_,j)=> i!==j && p[i][j] > p[j][i]).length);
-  const order = opts.map((_,i)=>i).sort((a,b)=> wins[b]-wins[a] || a-b);
+  // Tiers: the Schulze winners are the options no other option beats by strongest paths;
+  // each next tier is the same among the options that remain.
   const groups = [];
-  for(const i of order){
-    const g = groups[groups.length-1];
-    if(g && wins[g[0]] === wins[i] && p[i][g[0]] === p[g[0]][i]) g.push(i); else groups.push([i]);
+  let rest = opts.map((_,i)=>i);
+  while(rest.length){
+    const top = rest.filter(a => rest.every(b => a === b || p[a][b] >= p[b][a]));
+    groups.push(top);
+    rest = rest.filter(a => !top.includes(a));
   }
   return {d, p, groups};
 }
