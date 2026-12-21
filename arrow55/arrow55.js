@@ -9,12 +9,12 @@
  * so a real 55% is stronger than an artificial 55%.
  * Arrow strength = share of the voters who ranked a above b among those who
  * ranked the two apart; arrows of 1/2 or less are removed.
- * All arithmetic is exact (integer cross multiplication).
+ * Comparisons are exact: integer cross multiplication in BigInt.
  */
 const ZERO = { n: 0, d: 1, real: 0 };
 function cmp( a, b ) {
-	const x = a.n * b.d, y = b.n * a.d;
-	return x !== y ? x - y : a.real - b.real;
+	const x = BigInt( a.n ) * BigInt( b.d ), y = BigInt( b.n ) * BigInt( a.d );
+	return x > y ? 1 : x < y ? -1 : a.real - b.real;
 }
 const max = ( a, b ) => cmp( a, b ) >= 0 ? a : b;
 const min = ( a, b ) => cmp( a, b ) <= 0 ? a : b;
@@ -35,6 +35,12 @@ function pairwise( opts, ballots ) {
 /* q = [num, den], e.g. [55, 100]. s = protected option letter, or null for plain Schulze. */
 function arrow( opts, ballots, s, q = [ 55, 100 ] ) {
 	const n = opts.length, d = pairwise( opts, ballots ), si = s ? opts.indexOf( s ) : -1;
+	if ( s && si < 0 ) {
+		throw new Error( 'protected option ' + s + ' is not among the options' );
+	}
+	if ( s && !( q[ 1 ] > 0 && 2 * q[ 0 ] >= q[ 1 ] && q[ 0 ] <= q[ 1 ] ) ) {
+		throw new Error( 'the threshold must be between 50% and 100%' );
+	}
 	const p = opts.map( ( _, i ) => opts.map( ( __, j ) => {
 		if ( i === j ) return ZERO;
 		const tot = d[ i ][ j ] + d[ j ][ i ];

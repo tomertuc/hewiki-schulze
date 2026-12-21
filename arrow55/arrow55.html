@@ -117,7 +117,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
       <input id="sq" type="text" value="א" placeholder="ללא" style="width:4em" aria-describedby="sq-hint">
       <label for="maj">רוב מיוחס (%):</label>
       <input id="maj" type="text" value="55" style="width:4em">
-      <span id="sq-hint" class="msg">אם ממלאים אות, נוסף חץ בעוצמת הרוב המיוחס מהמצב הקיים אל כל אפשרות אחרת. אפשרות גוברת על המצב הקיים אם יש לה אליו שרשרת שכל חוליה בה היא לפחות הרוב המיוחס (שרשרת של בדיוק הרוב המיוחס מספיקה, כמו "55% ומעלה" במדיניות המחיקה).</span>
+      <span id="sq-hint" class="msg">אם ממלאים אות, נוסף חץ בעוצמת הרוב המיוחס מהמצב הקיים אל כל אפשרות אחרת. כדי לגבור על המצב הקיים, אפשרות צריכה שרשרת אליו שכל חוליה בה היא לפחות הרוב המיוחס, וגם חזקה מהשרשרת החזקה ביותר מהמצב הקיים אליה (שרשרת אמיתית של בדיוק הרוב המיוחס גוברת על החץ, כמו "55% ומעלה" במדיניות המחיקה).</span>
     </div>
   </section>
 
@@ -239,27 +239,44 @@ function schulze(opts, ballots){
   return {d, p, groups};
 }
 // Exact weights: {n, d, real}. real = 0 for the artificial arrow from the status quo.
-const W0 = {n: 0, d: 1, real: 1};
-function wcmp(a, b){ const x = a.n * b.d, y = b.n * a.d; return x !== y ? x - y : a.real - b.real; }
+const W0 = {n: 0, d: 1, real: 0};
+function wcmp(a, b){ const x = BigInt(a.n) * BigInt(b.d), y = BigInt(b.n) * BigInt(a.d); return x > y ? 1 : x < y ? -1 : a.real - b.real; }
+// The percentage exactly as typed, as a fraction: "55.125" → 55125/100000. Null if it is not a number from 50 to 100.
+function parsePct(str){
+  const m = String(str).trim().replace(/%$/, "").trim().match(/^(\d{1,3})(?:\.(\d{1,12}))?$/);
+  if(!m) return null;
+  const frac = m[2] || "", n = Number(m[1] + frac), d = 100 * 10 ** frac.length;
+  return 2 * n >= d && n <= d ? {n, d, real: 0} : null;
+}
 const wmax = (a, b) => wcmp(a, b) >= 0 ? a : b, wmin = (a, b) => wcmp(a, b) <= 0 ? a : b;
-function wpct(w){ return w.n ? (w.n / w.d * 100).toFixed(1) + "%" : "–"; }
-function arrowSchulze(opts, d, s, majPct){
-  const n = opts.length, edge = [], p = [], via = [];
-  // q as an exact fraction of the percentage typed (up to 4 decimals).
-  const q = {n: Math.round(majPct * 10000), d: 1000000, real: 0};
-  for(let i=0;i<n;i++){ edge.push([]); p.push([]); via.push([]);
+function wpct(w){ return w.n ? '<span title="' + w.n + "/" + w.d + '">' + (w.n / w.d * 100).toFixed(1) + "%</span>" : "–"; }
+function arrowSchulze(opts, d, s, q){
+  const n = opts.length, edge = [], p = [];
+  for(let i=0;i<n;i++){ edge.push([]); p.push([]);
     for(let j=0;j<n;j++){
       const tot = d[i][j] + d[j][i];
       let w = i!==j && tot && 2 * d[i][j] > tot ? {n: d[i][j], d: tot, real: 1} : W0;
       if(i === s && i !== j) w = wmax(w, q);
-      edge[i].push(w); p[i].push(w); via[i].push(-1);
+      edge[i].push(w); p[i].push(w);
     }
   }
   for(let k=0;k<n;k++) for(let i=0;i<n;i++) if(i!==k) for(let j=0;j<n;j++) if(j!==i && j!==k){
     const c = wmin(p[i][k], p[k][j]);
-    if(wcmp(c, p[i][j]) > 0){ p[i][j] = c; via[i][j] = k; }
+    if(wcmp(c, p[i][j]) > 0) p[i][j] = c;
   }
-  const path = (i, j) => via[i][j] < 0 ? [i, j] : path(i, via[i][j]).concat(path(via[i][j], j).slice(1));
+  // A strongest chain from i to j: the shortest chain whose every link is at least p[i][j] (breadth first, no repeats).
+  const path = (i, j) => {
+    const prev = opts.map(() => -1), seen = opts.map((_, k) => k === i), queue = [i];
+    while(queue.length){
+      const u = queue.shift();
+      if(u === j) break;
+      for(let v=0;v<n;v++) if(!seen[v] && edge[u][v].n && wcmp(edge[u][v], p[i][j]) >= 0){ seen[v] = true; prev[v] = u; queue.push(v); }
+    }
+    if(!seen[j]) return null;
+    const out = [j];
+    while(out[0] !== i) out.unshift(prev[out[0]]);
+    return out;
+  };
   const beats = (a, b) => wcmp(p[a][b], p[b][a]) > 0;
   const groups = [];
   let rest = opts.map((_,i)=>i);
@@ -273,8 +290,8 @@ function arrowSchulze(opts, d, s, majPct){
 function chainsTable(opts, A){
   const n = opts.length;
   const chain = (i, j) => {
-    if(!A.p[i][j].n) return '–';
-    const pts = A.path(i, j);
+    const pts = A.p[i][j].n ? A.path(i, j) : null;
+    if(!pts) return '–';
     return pts.map((x, k) => k ? '→' + esc(lbl(opts[x])) + ' <small class="muted">(' + wpct(A.edge[pts[k-1]][x]) + (A.edge[pts[k-1]][x].real ? '' : '*') + ')</small>' : esc(lbl(opts[x]))).join(' ');
   };
   let t = '<table><caption class="msg" style="caption-side:top;text-align:right">השרשרת החזקה ביותר מאפשרות השורה אל אפשרות העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר אפשרות השורה גוברת. * חץ מלאכותי.</caption><tr><th></th>' +
@@ -330,21 +347,24 @@ async function run(){
   // Strength of an arrow i→j = d[i][j] / (d[i][j] + d[j][i]), kept only above 1/2. Weights are exact fractions;
   // at equal value a real arrow beats the artificial one, so a real chain of exactly q defeats the status quo.
   const sqCh = document.getElementById("sq").value.trim().toUpperCase();
-  const majPct = parseFloat(document.getElementById("maj").value);
+  const majRaw = document.getElementById("maj").value.trim().replace(/%$/, "").trim(), q = parsePct(majRaw);
   const qualsEl = document.getElementById("quals");
   let dropped = [], sqNote = "", s = -1;
   qualsEl.innerHTML = "";
   if(sqCh){
     s = opts.indexOf(sqCh);
-    if(s < 0 || !(majPct > 0 && majPct < 100)){
-      sqNote = s < 0 ? " האות של המצב הקיים \"" + sqCh + "\" אינה בין האפשרויות, ולכן חושב בלי חץ." : " הרוב המיוחס צריך להיות מספר בין 0 ל-100, ולכן חושב בלי חץ.";
-      s = -1;
+    if(s < 0 || !q){
+      // A wrong setting gives no result rather than a result under other rules.
+      verdict.innerHTML = ""; document.getElementById("chains").innerHTML = "";
+      summary.textContent = s < 0 ? "האות של המצב הקיים \"" + sqCh + "\" אינה בין האפשרויות. תקנו אותה או מחקו אותה כדי לחשב בלי חץ."
+        : "הרוב המיוחס צריך להיות מספר בין 50 ל-100 (למשל 55 או 55.5).";
+      return;
     }
   }
-  const A = arrowSchulze(opts, d, s, majPct);
+  const A = arrowSchulze(opts, d, s, q);
   const groups = A.groups;
   if(s >= 0){
-    qualsEl.innerHTML = '<p class="msg">נוסף חץ מלאכותי של ' + majPct + '% מ-' + esc(lbl(sqCh)) + ' אל כל אפשרות אחרת (בטבלת השרשראות הוא מסומן בכוכבית).</p>';
+    qualsEl.innerHTML = '<p class="msg">נוסף חץ מלאכותי של ' + esc(majRaw) + '% מ-' + esc(lbl(sqCh)) + ' אל כל אפשרות אחרת (בטבלת השרשראות הוא מסומן בכוכבית).</p>';
   }
   document.getElementById("chains").innerHTML = chainsTable(opts, A);
   verdict.innerHTML = groups.map((g, k) => {
@@ -354,7 +374,7 @@ async function run(){
   }).join('<span class="sep">›</span>');
   const top = groups[0];
   summary.textContent = ballots.length + " דירוגים." + (top.length === 1
-    ? " אפשרות " + lbl(opts[top[0]]) + " נבחרה בשיטת שולצה" + (s >= 0 ? " עם חץ של " + majPct + "% מהמצב הקיים." : ".")
+    ? " אפשרות " + lbl(opts[top[0]]) + " נבחרה בשיטת שולצה" + (s >= 0 ? " עם חץ של " + majRaw + "% מהמצב הקיים." : ".")
     : " אין מנצחת יחידה: תיקו בין " + top.map(i => lbl(opts[i])).join(" ו") + ".") + sqNote +
     (bad.length ? " " + bad.length + " שורות לא זוהו כדירוג (מסומנות ברשימה)." : "");
 
