@@ -1,36 +1,36 @@
-# שולצה עם חץ מהמצב הקיים (טיוטה לבדיקה)
+# Schulze with an arrow from the status quo (draft for review)
 
-מימוש של השיטה שבדף [משתמש:עוזי ו./שולצה](https://he.wikipedia.org/wiki/משתמש:עוזי_ו./שולצה), על פי עבודת המאסטר של שמואל לוי (המחלקה למתמטיקה, אוניברסיטת בר אילן, תשפ"א), עם רוב מיוחס של 55% כמו במדיניות המחיקה.
+An implementation of the method described on [User:עוזי ו./שולצה](https://he.wikipedia.org/wiki/משתמש:עוזי_ו./שולצה), based on the master's thesis of Shmuel Levi (Department of Mathematics, Bar-Ilan University, 2021), with the 55% supermajority of the Hebrew Wikipedia deletion policy.
 
-דף בדיקה: https://hewiki-schulze.toolforge.org/arrow55.html
+Test page: https://hewiki-schulze.toolforge.org/arrow55.html
 
-## השיטה
+## The method
 
-1. לכל זוג אפשרויות a, b: עוצמת החץ a→b היא אחוז המצביעים שהעדיפו את a על b, מתוך אלה שדירגו את שתיהן בסדר שונה. חץ של 50% או פחות נמחק.
-2. מהמצב הקיים s (השארת הערכים נפרדים) מוסיפים חץ מלאכותי בעוצמת הרוב המיוחס q אל כל אפשרות אחרת. אם החץ האמיתי s→x חזק ממנו, נשאר החץ האמיתי.
-3. עוצמת שרשרת היא החוליה החלשה בה. a גוברת על b אם השרשרת החזקה ביותר מ-a ל-b חזקה מהשרשרת החזקה ביותר מ-b ל-a (פלויד–וורשל).
-4. הזוכה היא אפשרות שאף אפשרות אחרת אינה גוברת עליה.
+1. For every pair of options a, b, the strength of the arrow a→b is the share of voters who ranked a above b, among those who ranked the two differently. Arrows of 50% or less are removed.
+2. From the status quo s (keeping the articles separate), an artificial arrow of strength q (the supermajority) is added to every other option. If the real arrow s→x is stronger, the real one stays.
+3. The strength of a chain is its weakest link. a beats b if the strongest chain from a to b is stronger than the strongest chain from b to a (Floyd–Warshall).
+4. The winner is an option that no other option beats.
 
-## הכרעה בשוויון
+## Ties at exactly q
 
-מדיניות המחיקה דורשת "55% ומעלה", ולכן שרשרת אמיתית שעוצמתה בדיוק q גוברת על החץ המלאכותי של q. בקוד המשקלים הם שברים מדויקים (בלי עיגול), ובשוויון ערכים חץ אמיתי חזק מחץ מלאכותי. למשל, 11 מול 9 (55%) מאחד, ו-6 מול 5 (54.5%) לא.
+The deletion policy requires "55% or more", so a real chain of exactly q beats the artificial arrow of q. In the code all weights are exact fractions (no rounding), and at equal value a real arrow is stronger than the artificial one. For example, 11 to 9 (55%) merges, and 6 to 5 (54.5%) does not.
 
-## דוגמאות (א' = השארת הערכים נפרדים)
+## Examples (א = keep the articles separate)
 
-| הצבעה | שיטת הסינון (המחשבון הנוכחי) | שיטת החץ |
+| Ballots | Filtering method (current calculator) | Arrow method |
 |---|---|---|
-| 52 בגא, 8 גאב, 40 אבג | ג' | ב' |
-| 48 בגא, 46 גאב, 6 אבג | ג' | ג' |
-| 50 אבג, 5 אגב, 54 בגא, 15 גאב | ג' | א' |
-| 11 בא, 9 אב | ב' | ב' |
-| 6 בא, 5 אב | א' | א' |
+| 52 בגא, 8 גאב, 40 אבג | ג | ב |
+| 48 בגא, 46 גאב, 6 אבג | ג | ג |
+| 50 אבג, 5 אגב, 54 בגא, 15 גאב | ג | א |
+| 11 בא, 9 אב | ב | ב |
+| 6 בא, 5 אב | א | א |
 
-בשורה השלישית שולצה בלי רוב מיוחס בוחר בא', ושיטת הסינון בוחרת בג', כלומר הדרישה לרוב מיוחס הקלה שם על האיחוד. בשיטת החץ זה לא קורה.
+In the third row, plain Schulze without a supermajority picks א, while the filtering method picks ג: there the supermajority requirement made merging easier. The arrow method does not do that.
 
-## קבצים
+## Files
 
-- `arrow55.js`: החישוב (Node).
-- `test.js`: הדוגמאות שלמעלה, ובדיקת יציבות על הצבעות אקראיות: מגדירים את הזוכה כמצב הקיים החדש ומחשבים שוב. ב-293,061 הצבעות עם זוכה יחיד התוצאה לא השתנתה באף אחת. זו בדיקה ולא הוכחה.
-- `arrow55.html`: דף הבדיקה, שמציג לכל זוג אפשרויות את השרשרת החזקה ביותר.
+- `arrow55.js`: the calculation (Node).
+- `test.js`: the examples above, and a stability check on random votes: the winner is made the new status quo and the vote is counted again. In 293,061 votes with a single winner the result never changed. This is a test, not a proof.
+- `arrow55.html`: the test page, which shows the strongest chain for every pair of options.
 
-הרצה: `node test.js`
+Run: `node test.js`
