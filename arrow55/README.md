@@ -1,6 +1,6 @@
 # Schulze with an arrow from the status quo (draft for review)
 
-An implementation of the method described on [User:עוזי ו./שולצה](https://he.wikipedia.org/wiki/משתמש:עוזי_ו./שולצה), based on the master's thesis of Shmuel Levi (Department of Mathematics, Bar-Ilan University, 2021), with the 55% supermajority of the Hebrew Wikipedia deletion policy.
+An implementation of the method described on [User:עוזי ו./שולצה](https://he.wikipedia.org/wiki/משתמש:עוזי_ו./שולצה), based on the master's thesis of Shmuel Levi (Department of Mathematics, Bar-Ilan University, 2021). The supermajority q is a parameter (the `q` argument of `arrow()`, and the "רוב מיוחס (%)" field on the test page); it defaults to 55%, the majority required by the Hebrew Wikipedia deletion policy.
 
 Test page: https://hewiki-schulze.toolforge.org/arrow55.html
 
@@ -13,7 +13,7 @@ Test page: https://hewiki-schulze.toolforge.org/arrow55.html
 
 ## Ties at exactly q
 
-The deletion policy requires "55% or more", so a real chain of exactly q beats the artificial arrow of q. In the code all weights are exact fractions (no rounding), and at equal value a real arrow is stronger than the artificial one. For example, 11 to 9 (55%) merges, and 6 to 5 (54.5%) does not.
+The deletion policy requires "55% or more", so for any q a real chain of exactly q beats the artificial arrow of q. In the code all weights are exact fractions (no rounding), and at equal value a real arrow is stronger than the artificial one. For example, 11 to 9 (55%) merges, and 6 to 5 (54.5%) does not.
 
 ## Examples (א = keep the articles separate)
 
