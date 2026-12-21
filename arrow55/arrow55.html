@@ -128,7 +128,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
       <div class="scroll" style="margin-top:8px"><table class="ballots" id="ballots"></table></div>
     </details>
   </section>
-  <p class="msg">הדוגמה שבתיבה היא הצבעה מומצאת של 25 מצביעים, כש-א' היא השארת הערכים נפרדים: ב' גוברת על א' רק ב-52% בהשוואה ישירה, אבל יש לה שרשרת ב'→ג' (92%) ואז ג'→א' (60%), ולכן היא מנצחת. בשיטת הסינון שבמחשבון הרגיל ב' נופלת וג' מנצחת.</p>
+  <p class="msg example-note">הדוגמה שבתיבה היא הצבעה מומצאת של 25 מצביעים, כש-א' היא השארת הערכים נפרדים: ב' גוברת על א' רק ב-52% בהשוואה ישירה, אבל יש לה שרשרת ב'→ג' (92%) ואז ג'→א' (60%), ולכן היא מנצחת. בשיטת הסינון שבמחשבון הרגיל ב' נופלת וג' מנצחת.</p>
 </div>
 
 <script>
@@ -291,7 +291,9 @@ async function run(){
       const got = await sectionFromUrl(text);
       if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
       text = got.text;
-      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)");
+      document.getElementById("src").value = text;
+      document.querySelector(".example-note")?.remove();
+      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)") + ". אפשר לתקן את הטקסט בתיבה וללחוץ שוב על חשב.";
     }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
   }
   const lines = voteLines(text);
@@ -357,6 +359,7 @@ async function run(){
 
 document.getElementById("go").addEventListener("click", run);
 run();
+document.getElementById("src").addEventListener("input", () => document.querySelector(".example-note")?.remove(), {once: true});
 </script>
 
 </body>
