@@ -356,12 +356,16 @@
 	   groups: the tiers, best first, as indexes into opts. */
 	function schulze( opts, ballots ) {
 		var n = opts.length, d = [], p = [], i, j, k, rest, top, groups = [];
+		/* d starts as an n by n table of zeros. */
 		for ( i = 0; i < n; i++ ) {
 			d.push( [] );
 			for ( j = 0; j < n; j++ ) {
 				d[ i ].push( 0 );
 			}
 		}
+		/* Each ballot adds 1 to d[i][j] for every pair it puts i above j. pos[i] is option i's place
+		   in this ballot (0 is first); a tie, or two options the voter left out, have equal places
+		   and add nothing to either side. */
 		ballots.forEach( function ( b ) {
 			var pos = opts.map( function ( o ) {
 				return posOf( b, o );
@@ -374,12 +378,19 @@
 				}
 			}
 		} );
+		/* The direct links. i→j exists only if i won the pair, and its strength is the votes for i.
+		   A lost or tied pair has no link and gets 0; a real link has at least one vote,
+		   so 0 also means "no path". */
 		for ( i = 0; i < n; i++ ) {
 			p.push( [] );
 			for ( j = 0; j < n; j++ ) {
 				p[ i ].push( i !== j && d[ i ][ j ] > d[ j ][ i ] ? d[ i ][ j ] : 0 );
 			}
 		}
+		/* The strongest paths. After round k, p[i][j] is the strongest path from i to j whose stops
+		   are among options 0 to k. A path from i to j through k is limited by its weaker half (min),
+		   and the stronger of it and the path found so far is kept (max). The skipped cases (i or j
+		   equal to k, or j equal to i) would change nothing but the diagonal, which stays 0 and is never read. */
 		for ( k = 0; k < n; k++ ) {
 			for ( i = 0; i < n; i++ ) {
 				if ( i === k ) {
@@ -399,6 +410,8 @@
 		} );
 		while ( rest.length ) {
 			top = rest.filter( function ( a ) {
+				/* b beats a if its strongest path to a is stronger than a's path back. Equal paths are
+				   no defeat, so when neither of two options beats the other, both can be winners (a tie). */
 				return rest.every( function ( b ) {
 					return a === b || p[ a ][ b ] >= p[ b ][ a ];
 				} );
