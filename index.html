@@ -68,12 +68,18 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
 <div class="page" dir="rtl" lang="he">
   <header>
     <h1>מחשבון שולצה להצבעות בוויקיפדיה</h1>
-    <p class="muted">מדביקים קישור לפסקת ההצבעה בוויקיפדיה (עם העוגן של הפסקה, כמו שמקבלים בלחיצה על הכותרת שלה בתוכן העניינים), או את קוד המקור של הפסקה כמו שהוא, ולוחצים על חשב. התוצאה מחושבת כאן בשיטת שולצה, בלי מחשבון חיצוני. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה.</p>
+    <p class="muted">מדביקים קישור לפסקת ההצבעה בוויקיפדיה (עם העוגן של הפסקה, כמו שמקבלים בלחיצה על הכותרת שלה בתוכן העניינים), ולוחצים על טען, או מדביקים בתיבה את קוד המקור של הפסקה כמו שהוא, ולוחצים על חשב. את הטקסט שנטען אפשר לתקן בתיבה ולחשב שוב. התוצאה מחושבת כאן בשיטת שולצה, בלי מחשבון חיצוני. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה.</p>
   </header>
 
   <section class="box" aria-labelledby="in-h">
-    <h2 id="in-h">קישור לפסקת ההצבעה, או קוד המקור שלה</h2>
-    <textarea id="src" spellcheck="false" aria-label="קישור לפסקת ההצבעה או קוד המקור שלה" placeholder="https://he.wikipedia.org/wiki/ויקיפדיה:פרלמנט#הצבעה_על_סעיף_1">====הצבעה (שולצה א'-ג')====
+    <h2 id="in-h">פסקת ההצבעה</h2>
+    <div class="row">
+      <label for="url">קישור לפסקה:</label>
+      <input id="url" type="url" dir="ltr" style="flex:1;min-width:16em" placeholder="https://he.wikipedia.org/wiki/ויקיפדיה:פרלמנט#הצבעה_על_סעיף_1">
+      <button id="fetch" class="ghost" type="button">טען</button>
+      <span id="load" class="msg" role="status"></span>
+    </div>
+    <textarea id="src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה" placeholder="קוד המקור של פסקת ההצבעה">====הצבעה (שולצה א'-ג')====
 # אבג [[משתמש:דוגמה 1|דוגמה 1]] • [[שיחת משתמש:דוגמה 1|שיחה]] 10:00, 1 בינואר 2026 (IST)
 # אבג. [[משתמש:דוגמה 2|דוגמה 2]] • [[שיחת משתמש:דוגמה 2|שיחה]] 10:05, 1 בינואר 2026 (IST)
 # באג [[משתמש:דוגמה 3|דוגמה 3]] • [[שיחת משתמש:דוגמה 3|שיחה]] 10:10, 1 בינואר 2026 (IST)
@@ -89,7 +95,6 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
       <label for="opts">אפשרויות:</label>
       <input id="opts" type="text" placeholder="זיהוי אוטומטי" aria-describedby="opts-hint">
       <span id="opts-hint" class="msg"></span>
-      <span id="load" class="msg" role="status"></span>
     </div>
     <div class="row">
       <label for="sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label>
@@ -224,20 +229,28 @@ function schulze(opts, ballots){
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const lbl = o => HEB.includes(o) ? o + "'" : o;
 
+// The link only fills the box: the box always holds what is counted, and can be corrected by hand.
+async function loadUrl(){
+  const url = document.getElementById("url").value.trim(), load = document.getElementById("load");
+  if(!url){ load.textContent = "הדביקו קישור לפסקת ההצבעה."; return; }
+  load.textContent = "טוען מוויקיפדיה…";
+  try{
+    const got = await sectionFromUrl(url);
+    if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
+    document.getElementById("src").value = got.text;
+    document.querySelector(".example-note")?.remove();
+    load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)") + ".";
+  }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
+  run();
+}
+
 async function run(){
-  let text = document.getElementById("src").value;
-  const load = document.getElementById("load");
-  load.textContent = "";
-  if(/^\s*https?:\/\//.test(text)){
-    load.textContent = "טוען מוויקיפדיה…";
-    try{
-      const got = await sectionFromUrl(text);
-      if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
-      text = got.text;
-      document.getElementById("src").value = text;
-      document.querySelector(".example-note")?.remove();
-      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)") + ". אפשר לתקן את הטקסט בתיבה וללחוץ שוב על חשב.";
-    }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
+  const text = document.getElementById("src").value;
+  // A link pasted into the box out of habit moves to the link field and is loaded from there.
+  if(/^\s*https?:\/\/\S+\s*$/.test(text)){
+    document.getElementById("url").value = text.trim();
+    document.getElementById("src").value = "";
+    return loadUrl();
   }
   const lines = voteLines(text);
   const typed = document.getElementById("opts").value.replace(/[\s,\-]/g,"").toUpperCase().split("").filter(Boolean);
@@ -308,6 +321,8 @@ async function run(){
 }
 
 document.getElementById("go").addEventListener("click", run);
+document.getElementById("fetch").addEventListener("click", loadUrl);
+document.getElementById("url").addEventListener("keydown", e => { if(e.key === "Enter") loadUrl(); });
 document.getElementById("copy").addEventListener("click", () => {
   const pre = document.getElementById("calc"), s = document.getElementById("copied");
   navigator.clipboard.writeText(pre.textContent).then(() => { s.textContent = "הועתק."; }).catch(() => {
