@@ -465,18 +465,18 @@
 		} ).join( '' ) );
 	}
 
-	function run( $root ) {
-		var raw = $root.find( '#schulze-src' ).val();
-		var $load = $root.find( '#schulze-load' ).text( '' );
-		var target = /\n/.test( raw.trim() ) ? null : parseTarget( raw );
+	/* The link only fills the box: the box always holds what is counted, and can be corrected by hand. */
+	function load( $root ) {
+		var raw = $root.find( '#schulze-url' ).val().trim();
+		var $load = $root.find( '#schulze-load' );
+		var target = raw ? parseTarget( raw ) : null;
 		if ( !target ) {
-			render( $root, raw );
+			$load.text( raw ? 'הקישור אינו קישור לדף בוויקיפדיה.' : 'הדביקו קישור לפסקת ההצבעה.' );
 			return;
 		}
 		$load.text( 'טוען…' );
 		loadSection( target ).then( function ( text ) {
-			$load.text( 'נטען: ' + target.title + ( target.anchor ? ' › ' + target.anchor : ' (כל הדף)' ) +
-				'. אפשר לתקן את הטקסט בתיבה וללחוץ שוב על חשב.' );
+			$load.text( 'נטען: ' + target.title + ( target.anchor ? ' › ' + target.anchor : ' (כל הדף)' ) + '.' );
 			$root.find( '#schulze-src' ).val( text );
 			$root.find( '.schulze-example-note' ).remove();
 			render( $root, text );
@@ -485,20 +485,37 @@
 		} );
 	}
 
+	function run( $root ) {
+		var raw = $root.find( '#schulze-src' ).val();
+		/* A link pasted into the box out of habit moves to the link field and is loaded from there. */
+		if ( !/\n/.test( raw.trim() ) && parseTarget( raw ) ) {
+			$root.find( '#schulze-url' ).val( raw.trim() );
+			$root.find( '#schulze-src' ).val( '' );
+			load( $root );
+			return;
+		}
+		render( $root, raw );
+	}
+
 	function build() {
 		var title = 'מחשבון שולצה להצבעות';
 		document.title = title + ' – ' + mw.config.get( 'wgSiteName' );
 		$( '#firstHeading' ).text( title );
 		mw.util.addCSS( CSS );
 		var $root = $( '<div class="schulze-tool" dir="rtl" lang="he">' ).html(
-			'<p>מדביקים קישור לפסקת ההצבעה (או שם דף עם #פסקה, למשל <code>ויקיפדיה:פרלמנט#הצבעה</code>), או את קוד המקור של הפסקה, ולוחצים על חשב. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה. אופן החישוב ברוב מיוחס מוסבר ב<a href="' + mw.util.getUrl( 'משתמש:Tomer T/חישוב שולצה ברוב מיוחס' ) + '">דף ההסבר</a>.</p>' +
+			'<p>מדביקים קישור לפסקת ההצבעה (או שם דף עם #פסקה, למשל <code>ויקיפדיה:פרלמנט#הצבעה</code>) ולוחצים על טען, או מדביקים בתיבה את קוד המקור של הפסקה ולוחצים על חשב. את הטקסט שנטען אפשר לתקן בתיבה ולחשב שוב. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה. אופן החישוב ברוב מיוחס מוסבר ב<a href="' + mw.util.getUrl( 'משתמש:Tomer T/חישוב שולצה ברוב מיוחס' ) + '">דף ההסבר</a>.</p>' +
 			'<div class="box">' +
-				'<h2>קישור לפסקת ההצבעה, או קוד המקור שלה</h2>' +
-				'<textarea id="schulze-src" spellcheck="false" aria-label="קישור לפסקת ההצבעה או קוד המקור שלה"></textarea>' +
+				'<h2>פסקת ההצבעה</h2>' +
+				'<div class="row">' +
+					'<label for="schulze-url">קישור לפסקה:</label><input id="schulze-url" type="text" dir="ltr" style="flex:1;min-width:16em" placeholder="ויקיפדיה:פרלמנט#הצבעה">' +
+					'<button id="schulze-fetch" type="button" class="cdx-button">טען</button>' +
+					'<span id="schulze-load" class="msg" role="status"></span>' +
+				'</div>' +
+				'<textarea id="schulze-src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה"></textarea>' +
 				'<div class="row">' +
 					'<button id="schulze-go" type="button" class="cdx-button cdx-button--action-progressive cdx-button--weight-primary">חשב</button>' +
 					'<label for="schulze-opts">אפשרויות:</label><input id="schulze-opts" type="text" size="8" placeholder="זיהוי אוטומטי">' +
-					'<span id="schulze-opts-hint" class="msg"></span><span id="schulze-load" class="msg" role="status"></span>' +
+					'<span id="schulze-opts-hint" class="msg"></span>' +
 				'</div>' +
 				'<div class="row">' +
 					'<label for="schulze-sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label><input id="schulze-sq" type="text" size="3" placeholder="ללא">' +
@@ -529,6 +546,14 @@
 		$root.find( '#schulze-maj' ).val( mw.util.getParamValue( 'maj' ) || '55' );
 		$root.find( '#schulze-go' ).on( 'click', function () {
 			run( $root );
+		} );
+		$root.find( '#schulze-fetch' ).on( 'click', function () {
+			load( $root );
+		} );
+		$root.find( '#schulze-url' ).on( 'keydown', function ( e ) {
+			if ( e.key === 'Enter' ) {
+				load( $root );
+			}
 		} );
 		$( '#mw-content-text' ).empty().append( $root );
 		run( $root );
