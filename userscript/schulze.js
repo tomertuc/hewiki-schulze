@@ -301,7 +301,7 @@
 
 	/* d[i][j]: voters who ranked i above j (an unranked option counts as last). p: strongest paths. */
 	function schulze( opts, ballots ) {
-		var n = opts.length, d = [], p = [], i, j, k, wins, order, groups = [];
+		var n = opts.length, d = [], p = [], i, j, k, rest, top, groups = [];
 		for ( i = 0; i < n; i++ ) {
 			d.push( [] );
 			for ( j = 0; j < n; j++ ) {
@@ -338,24 +338,22 @@
 				}
 			}
 		}
-		wins = opts.map( function ( _, a ) {
-			return opts.filter( function ( __, b ) {
-				return a !== b && p[ a ][ b ] > p[ b ][ a ];
-			} ).length;
-		} );
-		order = opts.map( function ( _, a ) {
+		/* Tiers: the Schulze winners are the options no other option beats by strongest paths;
+		   each next tier is the same among the options that remain. */
+		rest = opts.map( function ( _, a ) {
 			return a;
-		} ).sort( function ( a, b ) {
-			return wins[ b ] - wins[ a ] || a - b;
 		} );
-		order.forEach( function ( a ) {
-			var g = groups[ groups.length - 1 ];
-			if ( g && wins[ g[ 0 ] ] === wins[ a ] && p[ a ][ g[ 0 ] ] === p[ g[ 0 ] ][ a ] ) {
-				g.push( a );
-			} else {
-				groups.push( [ a ] );
-			}
-		} );
+		while ( rest.length ) {
+			top = rest.filter( function ( a ) {
+				return rest.every( function ( b ) {
+					return a === b || p[ a ][ b ] >= p[ b ][ a ];
+				} );
+			} );
+			groups.push( top );
+			rest = rest.filter( function ( a ) {
+				return top.indexOf( a ) < 0;
+			} );
+		}
 		return { d: d, p: p, groups: groups };
 	}
 
