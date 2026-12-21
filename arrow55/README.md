@@ -30,7 +30,7 @@ In the third row, plain Schulze without a supermajority picks א, while the filt
 ## Files
 
 - `arrow55.js`: the calculation (Node).
-- `test.js`: the examples above, and a stability check on random votes: the winner is made the new status quo and the vote is counted again. In 293,061 votes with a single winner the result never changed. This is a test, not a proof.
+- `test.js`: the examples above, with their expected winners, and a stability check on 300,000 random votes, including partial rankings and ties: each winner is made the new status quo and the vote is counted again. In all of them (281,781 with a single winner, 18,219 with a tie) every winner stayed a winner, and a single winner stayed the only one. This is a test, not a proof.
 - `arrow55.html`: the test page, which shows the strongest chain for every pair of options.
 
 Run: `node test.js`
