@@ -118,7 +118,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
       <div class="scroll" style="margin-top:8px"><table class="ballots" id="ballots"></table></div>
     </details>
   </section>
-  <p class="msg">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג: בלי מפרידים, עם נקודה, עם מקפים, בהדגשה, דירוג חלקי והערה אחרי הדירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>
+  <p class="msg example-note">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג: בלי מפרידים, עם נקודה, עם מקפים, בהדגשה, דירוג חלקי והערה אחרי הדירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>
 </div>
 
 <script>
@@ -234,7 +234,9 @@ async function run(){
       const got = await sectionFromUrl(text);
       if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
       text = got.text;
-      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)");
+      document.getElementById("src").value = text;
+      document.querySelector(".example-note")?.remove();
+      load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)") + ". אפשר לתקן את הטקסט בתיבה וללחוץ שוב על חשב.";
     }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
   }
   const lines = voteLines(text);
@@ -314,6 +316,7 @@ document.getElementById("copy").addEventListener("click", () => {
   });
 });
 run();
+document.getElementById("src").addEventListener("input", () => document.querySelector(".example-note")?.remove(), {once: true});
 </script>
 
 </body>
