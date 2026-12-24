@@ -8,7 +8,7 @@ const read = ( f ) => fs.readFileSync( path.join( __dirname, '..', f ), 'utf8' )
 function load( file, from, to ) {
 	const src = read( file ), i = src.indexOf( from ), j = src.indexOf( to, i );
 	assert( i >= 0 && j > i, 'markers not found in ' + file );
-	return new Function( src.slice( i, j ) + '\nreturn { schulze, arrowSchulze, parsePct };' )();
+	return new Function( src.slice( i, j ) + '\nreturn { schulze, arrowSchulze, parsePct, voterOf };' )();
 }
 const page = load( 'index.html', 'const HEB =', '// The link only fills the box' );
 const script = load( 'userscript/schulze.js', 'var HEB =', '/* Counts the text and fills the result box.' );
@@ -46,6 +46,16 @@ for ( const m of [ page, script ] ) {
 	assert.deepStrictEqual( m.parsePct( '55.5' ), { n: 555, d: 1000, real: 0 } );
 	for ( const bad of [ '', '49.9', '101', 'x', '5e1' ] ) assert.strictEqual( m.parsePct( bad ), null, bad );
 }
+
+/* The voter's name, from every form of a user or user talk link; the last link in the line is the signature. */
+for ( const m of [ page, script ] ) {
+	for ( const ns of [ 'משתמש', 'משתמשת', 'מש', 'User', 'user', 'U', 'שיחת משתמש', 'שיחת משתמשת', 'שמש', 'User talk', 'User_talk' ] ) {
+		assert.strictEqual( m.voterOf( '# אבג [[' + ns + ':דוגמה_1|x]] 10:00' ), 'דוגמה 1', ns );
+	}
+	assert.strictEqual( m.voterOf( '# א כמו [[משתמש:אחר]] [[ :User:Name/sig|N]] [[User talk:Name#top|t]]' ), 'Name' );
+	assert.strictEqual( m.voterOf( '# א [[ויקיפדיה:משתמש]] [[מאמר]]' ), '' );
+}
+console.log( 'user links: all forms read' );
 
 /* Stability: count again with a winner as the status quo; it must stay a winner, and a single winner must
    stay the only one. Ballots may be partial and may have ties. */
