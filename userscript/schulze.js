@@ -204,9 +204,10 @@
 		} );
 	}
 	/* The voter is the last user link in the line, since the signature comes last
-	   (a user named earlier in the comment is not the voter). A link to a subpage is cut at the '/'. */
+	   (a user named earlier in the comment is not the voter). A link to a subpage is cut at the '/'.
+	   Every name and alias of the user and user talk namespaces counts (משתמש, משתמשת, מש, User, U, שיחת משתמש…). */
 	function voterOf( line ) {
-		var re = /\[\[(?:משתמש|משתמשת|מש|User):([^|\]\/]+)/gi, m, last = '';
+		var re = /\[\[\s*:?\s*(?:שיחת[ _]משתמשת?|משתמשת?|שמש|מש|User(?:[ _]talk)?|U)\s*:\s*([^|\]\/#]+)/gi, m, last = '';
 		while ( ( m = re.exec( line ) ) ) {
 			last = m[ 1 ];
 		}
@@ -531,7 +532,7 @@
 		function pct( w ) {
 			return ( w.n / w.d * 100 ).toFixed( 1 ) + '%' + ( w.real ? '' : '*' );
 		}
-		return '<table class="wikitable"><caption>השרשרת החזקה ביותר מאפשרות השורה אל אפשרות העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר אפשרות השורה גוברת. בכוכבית: הרוב המיוחס שנוסף למצב הקיים.</caption><tr><th></th>' +
+		return '<table class="wikitable"><caption>השרשרת החזקה ביותר מהאפשרות שבראש השורה אל האפשרות שבראש העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר האפשרות שבראש השורה גוברת על זו שבראש העמודה. בכוכבית: הרוב המיוחס שנוסף למצב הקיים.</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>אל ' + esc( lbl( o ) ) + '</th>';
 			} ).join( '' ) + '</tr>' +
@@ -619,7 +620,7 @@
 			( bad.length ? ' ' + bad.length + ' שורות לא זוהו כדירוג (מסומנות ברשימה).' : '' ) );
 
 		/* The head to head table; a win is shaded. */
-		var t = '<table class="wikitable"><caption>כמה מצביעים העדיפו את אפשרות השורה על אפשרות העמודה</caption><tr><th></th>' +
+		var t = '<table class="wikitable"><caption>כמה מצביעים העדיפו את האפשרות שבראש השורה על זו שבראש העמודה</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>על פני ' + esc( lbl( o ) ) + '</th>';
 			} ).join( '' ) + '</tr>';
