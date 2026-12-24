@@ -159,7 +159,8 @@ function voteLines(text){
   return hashed.length ? hashed : lines.filter(l => l.trim());
 }
 function voterOf(line){
-  const m = [...line.matchAll(/\[\[(?:משתמש|מש|User):([^|\]\/]+)/gi)];
+  // Every name and alias of the user and user talk namespaces: משתמש, משתמשת, מש, User, U, שיחת משתמש…
+  const m = [...line.matchAll(/\[\[\s*:?\s*(?:שיחת[ _]משתמשת?|משתמשת?|שמש|מש|User(?:[ _]talk)?|U)\s*:\s*([^|\]\/#]+)/gi)];
   return m.length ? m[m.length-1][1].replace(/&#39;/g,"'").replace(/_/g," ").trim() : "";
 }
 function body(line){ return line.replace(/^#/, "").replace(/'''?/g, "").replace(/&rlm;|&lrm;|‏|‎/g, ""); }
