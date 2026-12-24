@@ -1,13 +1,13 @@
 /**
- * מחשבון שולצה להצבעות בוויקיפדיה, עם בדיקת רוב מיוחס מול המצב הקיים.
+ * מחשבון שולצה להצבעות בוויקיפדיה, עם אפשרות לרוב מיוחס מול המצב הקיים.
  * רץ בדף [[מיוחד:דף ריק/שולצה]] (או [[Special:BlankPage/schulze]]). בדפי הפרלמנט וברשימת הערכים במחלוקת
  * נוסף ליד כל כותרת שיש בה "הצבעה" או "שולצה" ויש תחתיה רשימה ממוספרת של קולות חתומים קישור "חשב בשולצה", שפותח את המחשבון עם הפסקה טעונה.
  * אופן החישוב מוסבר ב[[משתמש:Tomer T/חישוב שולצה ברוב מיוחס]].
- * רוב מיוחס: אפשרות שאינה גוברת על המצב הקיים בהשוואה ישירה ברוב הנדרש נשמטת,
- * ובין האפשרויות שנותרו, ובהן המצב הקיים, מכריעים בשיטת שולצה (כמו בסעיף A.5 בחוקת דביאן).
+ * רוב מיוחס: מוסיפים חץ בעוצמת הרוב הנדרש מהמצב הקיים אל כל אפשרות אחרת, ואז מכריעים בשיטת שולצה,
+ * לפי [[משתמש:עוזי ו./שולצה]] (עבודת המאסטר של שמואל לוי, אוניברסיטת בר-אילן).
  * מקור: https://github.com/tomertuc/hewiki-schulze (רישיון MIT)
  */
-/* global mw, $ */
+/* global mw, $, BigInt */
 ( function () {
 	'use strict';
 
@@ -424,11 +424,134 @@
 		return { d: d, p: p, groups: groups };
 	}
 
+	/* The supermajority calculation, used when a status quo letter is given: the arrow method of
+	   [[משתמש:עוזי ו./שולצה]]. It is Schulze with two changes:
+	   1. The strength of a link i→j is a share and not a number of votes: d[i][j] out of the voters who ranked
+	      the two apart. This is what makes it comparable with the required majority.
+	   2. The status quo s gets an artificial link of strength q (the required majority) to every other option,
+	      unless its real link there is stronger.
+	   An option therefore defeats the status quo only through a chain whose every link is at least q.
+
+	   A strength is an exact fraction { n, d, real }: n out of d; real is 0 only for the artificial link. */
+	var NONE = { n: 0, d: 1, real: 0 };
+	/* Positive if a is stronger than b, 0 if equal. Cross multiplication of whole numbers, so nothing is
+	   rounded. At an equal share a real link is stronger than the artificial one: the deletion policy asks for
+	   "55% ומעלה", so a real chain of exactly 55% is enough. */
+	function compare( a, b ) {
+		var x = BigInt( a.n ) * BigInt( b.d ), y = BigInt( b.n ) * BigInt( a.d );
+		return x > y ? 1 : x < y ? -1 : a.real - b.real;
+	}
+	/* The percentage exactly as typed, as a fraction ("55.5" is 555 out of 1000). Null if it is not a number from 50 to 100. */
+	function parsePct( str ) {
+		var m = str.match( /^(\d{1,3})(?:\.(\d{1,12}))?$/ ), frac, n, d;
+		if ( !m ) {
+			return null;
+		}
+		frac = m[ 2 ] || '';
+		n = Number( m[ 1 ] + frac );
+		d = 100 * Math.pow( 10, frac.length );
+		return 2 * n >= d && n <= d ? { n: n, d: d, real: 0 } : null;
+	}
+	/* d is the table that schulze() counted, s the index of the status quo.
+	   edge[i][j]: the direct link. p[i][j]: the strongest path, as in schulze(). groups: the tiers, as there. */
+	function arrowSchulze( opts, d, s, q ) {
+		var n = opts.length, edge = [], p = [], groups = [], i, j, k, tot, w, half, rest, top;
+		for ( i = 0; i < n; i++ ) {
+			edge.push( [] );
+			p.push( [] );
+			for ( j = 0; j < n; j++ ) {
+				/* A real link exists only if i won the pair, that is, got more than half. */
+				tot = d[ i ][ j ] + d[ j ][ i ];
+				w = i !== j && 2 * d[ i ][ j ] > tot ? { n: d[ i ][ j ], d: tot, real: 1 } : NONE;
+				/* The artificial link, where the real one is weaker. */
+				if ( i === s && j !== s && compare( q, w ) > 0 ) {
+					w = q;
+				}
+				edge[ i ].push( w );
+				p[ i ].push( w );
+			}
+		}
+		/* The strongest paths: a path through k is as strong as its weaker half, and is kept if it is stronger
+		   than the path found so far. */
+		for ( k = 0; k < n; k++ ) {
+			for ( i = 0; i < n; i++ ) {
+				for ( j = 0; j < n; j++ ) {
+					if ( i !== k && j !== k && i !== j ) {
+						half = compare( p[ i ][ k ], p[ k ][ j ] ) <= 0 ? p[ i ][ k ] : p[ k ][ j ];
+						if ( compare( half, p[ i ][ j ] ) > 0 ) {
+							p[ i ][ j ] = half;
+						}
+					}
+				}
+			}
+		}
+		function beats( a, b ) {
+			return compare( p[ a ][ b ], p[ b ][ a ] ) > 0;
+		}
+		/* A strongest path from i to j, for display: the shortest one whose every link is at least p[i][j]
+		   (a breadth-first search). An array of indexes, or null if there is no path. */
+		function path( i, j ) {
+			var prev = {}, queue = [ i ], out = [ j ], u, v;
+			if ( !p[ i ][ j ].n ) {
+				return null;
+			}
+			prev[ i ] = -1;
+			while ( queue.length && prev[ j ] === undefined ) {
+				u = queue.shift();
+				for ( v = 0; v < n; v++ ) {
+					if ( prev[ v ] === undefined && edge[ u ][ v ].n && compare( edge[ u ][ v ], p[ i ][ j ] ) >= 0 ) {
+						prev[ v ] = u;
+						queue.push( v );
+					}
+				}
+			}
+			while ( out[ 0 ] !== i ) {
+				out.unshift( prev[ out[ 0 ] ] );
+			}
+			return out;
+		}
+		rest = opts.map( function ( _, a ) {
+			return a;
+		} );
+		while ( rest.length ) {
+			top = rest.filter( function ( a ) {
+				return !rest.some( function ( b ) {
+					return beats( b, a );
+				} );
+			} );
+			groups.push( top );
+			rest = rest.filter( function ( a ) {
+				return top.indexOf( a ) < 0;
+			} );
+		}
+		return { edge: edge, p: p, path: path, beats: beats, groups: groups };
+	}
+	/* The table of the strongest chains, from the row's option to the column's; '*' marks the artificial link. */
+	function chainsTable( opts, a ) {
+		function pct( w ) {
+			return ( w.n / w.d * 100 ).toFixed( 1 ) + '%' + ( w.real ? '' : '*' );
+		}
+		return '<table class="wikitable"><caption>השרשרת החזקה ביותר מאפשרות השורה אל אפשרות העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר אפשרות השורה גוברת. בכוכבית: הרוב המיוחס שנוסף למצב הקיים.</caption><tr><th></th>' +
+			opts.map( function ( o ) {
+				return '<th>אל ' + esc( lbl( o ) ) + '</th>';
+			} ).join( '' ) + '</tr>' +
+			opts.map( function ( o, i ) {
+				return '<tr><th>מ-' + esc( lbl( o ) ) + '</th>' + opts.map( function ( _, j ) {
+					var pts = i === j ? null : a.path( i, j );
+					if ( !pts ) {
+						return '<td>–</td>';
+					}
+					return '<td' + ( a.beats( i, j ) ? ' class="w"' : '' ) + '><b>' + pct( a.p[ i ][ j ] ) + '</b><br>' + pts.map( function ( x, k ) {
+						return ( k ? '←' : '' ) + esc( lbl( opts[ x ] ) ) + ( k ? ' <small>(' + pct( a.edge[ pts[ k - 1 ] ][ x ] ) + ')</small>' : '' );
+					} ).join( ' ' ) + '</td>';
+				} ).join( '' ) + '</tr>';
+			} ).join( '' ) + '</table>';
+	}
+
 	/* Counts the text and fills the result box. The options are the letters typed in the field (two or more),
 	   or else the detected ones. Lines with no ranking are listed and marked, and not counted.
-	   With a status quo letter, each other option is compared head to head with it; an option below the
-	   threshold is dropped (shown last as "cannot win"), and Schulze is run again on the rest with the
-	   status quo among them. Without a letter, it is plain Schulze. */
+	   With a status quo letter the tiers come from arrowSchulze(), and its table of chains is shown.
+	   Without a letter, it is plain Schulze. */
 	function render( $root, text ) {
 		var $ = function ( sel ) {
 			return $root.find( sel );
@@ -436,9 +559,12 @@
 		var lines = voteLines( text );
 		var typed = $( '#schulze-opts' ).val().replace( /[\s,\-]/g, '' ).toUpperCase().split( '' ).filter( Boolean );
 		var opts = typed.length >= 2 ? typed : detectOptions( lines );
+		function clearResult() {
+			$( '#schulze-verdict, #schulze-chains, #schulze-pairs, #schulze-ballots, #schulze-calc' ).empty();
+			$( '#schulze-ballots-sum' ).text( 'הדירוגים שזוהו' );
+		}
 		if ( !opts ) {
-			$( '#schulze-verdict, #schulze-quals, #schulze-pairs, #schulze-ballots' ).empty();
-			$( '#schulze-calc' ).text( '' );
+			clearResult();
 			$( '#schulze-summary' ).text( 'לא זוהו דירוגים. ודאו שכל קול מתחיל ב-# ובאותיות האפשרויות, או כתבו את האפשרויות בשדה (למשל אבגד).' );
 			$( '#schulze-opts-hint' ).text( '' );
 			return;
@@ -457,68 +583,42 @@
 		} );
 		var full = schulze( opts, ballots ), d = full.d;
 		var sqCh = $( '#schulze-sq' ).val().trim().toUpperCase();
-		var majPct = parseFloat( $( '#schulze-maj' ).val() );
-		var groups = full.groups, dropped = [], sqNote = '', supermajority = false;
-		$( '#schulze-quals' ).empty();
+		var majRaw = $( '#schulze-maj' ).val().trim().replace( /%$/, '' ).trim(), q = parsePct( majRaw );
+		var groups = full.groups, s = sqCh ? opts.indexOf( sqCh ) : -1, arrow;
+		$( '#schulze-chains' ).empty();
 
 		if ( sqCh ) {
-			var s = opts.indexOf( sqCh );
-			if ( s < 0 ) {
-				/* A wrong letter or threshold: compute without a supermajority, and say so. */
-				sqNote = ' האות של המצב הקיים "' + sqCh + '" אינה בין האפשרויות, ולכן חושב בלי רוב מיוחס.';
-			} else if ( !( majPct > 0 && majPct < 100 ) ) {
-				sqNote = ' הרוב המיוחס צריך להיות מספר בין 0 ל-100, ולכן חושב בלי רוב מיוחס.';
-			} else {
-				supermajority = true;
-				var keep = [], qrows = [];
-				opts.forEach( function ( o, i ) {
-					if ( i === s ) {
-						keep.push( i );
-						return;
-					}
-					/* A voter who ranked neither option placed them equally and is in neither count,
-					   so is left out of the share. */
-					var tot = d[ i ][ s ] + d[ s ][ i ], share = tot ? d[ i ][ s ] / tot * 100 : 0;
-					var ok = tot > 0 && share >= majPct;
-					( ok ? keep : dropped ).push( i );
-					qrows.push( '<tr><th>' + esc( lbl( o ) ) + '</th><td>' + d[ i ][ s ] + '</td><td>' + d[ s ][ i ] + '</td><td' + ( ok ? ' class="w"' : '' ) + '>' + share.toFixed( 1 ) + '%</td><td>' + ( ok ? 'יכולה לנצח' : 'לא יכולה לנצח' ) + '</td></tr>' );
-				} );
-				$( '#schulze-quals' ).html( '<table class="wikitable"><caption>השוואה ישירה מול המצב הקיים (' + esc( lbl( sqCh ) ) + '), נדרשים ' + majPct + '% לפחות; מי שלא דירג אף אחת מהשתיים אינו נספר</caption><tr><th>אפשרות</th><th>העדיפו אותה</th><th>העדיפו את ' + esc( lbl( sqCh ) ) + '</th><th>אחוז</th><th></th></tr>' + qrows.join( '' ) + '</table>' );
-				var keptOpts = keep.map( function ( i ) {
-					return opts[ i ];
-				} );
-				/* Positions only matter relative to each other, so the ballots need no filtering. */
-				var sub = schulze( keptOpts, ballots );
-				groups = sub.groups.map( function ( g ) {
-					return g.map( function ( k ) {
-						return keep[ k ];
-					} );
-				} );
-				if ( dropped.length ) {
-					groups.push( dropped );
-				}
+			if ( s < 0 || !q ) {
+				/* A wrong letter or threshold gives no result, rather than a result under other rules. */
+				clearResult();
+				$( '#schulze-summary' ).text( s < 0 ?
+					'האות של המצב הקיים "' + sqCh + '" אינה בין האפשרויות. תקנו אותה, או מחקו אותה כדי לחשב בלי רוב מיוחס.' :
+					'הרוב המיוחס צריך להיות מספר בין 50 ל-100 (למשל 55 או 55.5).' );
+				return;
 			}
+			arrow = arrowSchulze( opts, d, s, q );
+			groups = arrow.groups;
+			$( '#schulze-chains' ).html( chainsTable( opts, arrow ) );
 		}
 
-		/* The verdict line: the tiers in order, ties joined by '=', and the dropped options last. */
+		/* The verdict line: the tiers in order, ties joined by '='. */
 		$( '#schulze-verdict' ).html( groups.map( function ( g, k ) {
-			var isDrop = dropped.length && k === groups.length - 1;
-			return '<span class="rank' + ( k === 0 ? ' first' : '' ) + '">' + ( isDrop ? 'לא יכולות לנצח: ' : ( k + 1 ) + '. ' ) +
+			return '<span class="rank' + ( k === 0 ? ' first' : '' ) + '">' + ( k + 1 ) + '. ' +
 				g.map( function ( i ) {
 					return esc( lbl( opts[ i ] ) );
-				} ).join( isDrop ? ', ' : ' = ' ) +
-				( g.length > 1 && !isDrop ? ' <small>תיקו</small>' : '' ) + '</span>';
+				} ).join( ' = ' ) +
+				( g.length > 1 ? ' <small>תיקו</small>' : '' ) + '</span>';
 		} ).join( '<span class="msg">›</span>' ) );
 
 		var top = groups[ 0 ];
 		$( '#schulze-summary' ).text( ballots.length + ' דירוגים.' + ( top.length === 1 ?
-			' אפשרות ' + lbl( opts[ top[ 0 ] ] ) + ' נבחרה בשיטת שולצה' + ( supermajority ? ' עם רוב מיוחס של ' + majPct + '% מול המצב הקיים.' : '.' ) :
+			' אפשרות ' + lbl( opts[ top[ 0 ] ] ) + ' נבחרה בשיטת שולצה' + ( s >= 0 ? ' עם רוב מיוחס של ' + majRaw + '% מול המצב הקיים.' : '.' ) :
 			' אין מנצחת יחידה: תיקו בין ' + top.map( function ( i ) {
 				return lbl( opts[ i ] );
-			} ).join( ' ו' ) + '.' ) + sqNote +
+			} ).join( ' ו' ) + '.' ) +
 			( bad.length ? ' ' + bad.length + ' שורות לא זוהו כדירוג (מסומנות ברשימה).' : '' ) );
 
-		/* The head to head table, the whole vote (before any option is dropped); a win is shaded. */
+		/* The head to head table; a win is shaded. */
 		var t = '<table class="wikitable"><caption>כמה מצביעים העדיפו את אפשרות השורה על אפשרות העמודה</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>על פני ' + esc( lbl( o ) ) + '</th>';
@@ -600,15 +700,15 @@
 					'<label for="schulze-sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label><input id="schulze-sq" type="text" size="3" placeholder="ללא">' +
 					'<label for="schulze-maj">רוב מיוחס (%):</label><input id="schulze-maj" type="text" size="3" value="55">' +
 				'</div>' +
-				'<p class="msg">אם ממלאים אות, אפשרות אחרת יכולה לנצח רק אם קיבלה לפחות את הרוב המיוחס שבשדה בהשוואה ישירה מול המצב הקיים.</p>' +
+				'<p class="msg">אם ממלאים אות, החישוב נעשה כאילו המצב הקיים גובר על כל אפשרות אחרת לפחות ברוב המיוחס שבשדה. אפשרות אחרת יכולה לנצח רק אם גברה על המצב הקיים ברוב הזה, במישרין או דרך שרשרת של אפשרויות אחרות.</p>' +
 			'</div>' +
 			'<div class="box" aria-live="polite">' +
 				'<h2>התוצאה</h2>' +
 				'<div id="schulze-verdict" class="verdict"></div>' +
 				'<p id="schulze-summary" class="msg"></p>' +
-				'<div id="schulze-quals" class="scroll"></div>' +
+				'<div id="schulze-chains" class="scroll"></div>' +
 				'<div id="schulze-pairs" class="scroll"></div>' +
-				'<details><summary>קלט למחשבון schulz.webfort.cz (עם מקפים)</summary><pre id="schulze-calc"></pre></details>' +
+				'<details><summary>קלט למחשבון schulz.webfort.cz (עם מקפים; הוא אינו מחשב רוב מיוחס)</summary><pre id="schulze-calc"></pre></details>' +
 				'<details><summary id="schulze-ballots-sum">הדירוגים שזוהו</summary><div class="scroll"><table class="wikitable" id="schulze-ballots"></table></div></details>' +
 			'</div>' +
 			'<p class="msg schulze-example-note">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>'
