@@ -72,23 +72,6 @@
 	var HEB = 'אבגדהוזחטיכלמנסעפצקרשת'.split( '' );
 	var LAT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split( '' );
 
-	/* A made-up vote shown when the page opens with no link. Each line is a common way of writing a ranking:
-	   plain, ending with a period, followed by a comment, a reply (#:, not counted), with dashes, in bold,
-	   a single option and partial rankings. */
-	var EXAMPLE = [
-		'====הצבעה (שולצה א\'-ג\')====',
-		'# אבג [[משתמש:דוגמה 1|דוגמה 1]] 10:00, 1 בינואר 2026 (IST)',
-		'# אבג. [[משתמש:דוגמה 2|דוגמה 2]] 10:05, 1 בינואר 2026 (IST)',
-		'# באג [[משתמש:דוגמה 3|דוגמה 3]] 10:10, 1 בינואר 2026 (IST)',
-		'# בגא. מעדיף את הנוסח המצומצם. [[משתמש:דוגמה 4|דוגמה 4]] 10:15, 1 בינואר 2026 (IST)',
-		'#: למה לא לאחד את א\' וב\'? [[משתמש:דוגמה 5|דוגמה 5]] 10:20, 1 בינואר 2026 (IST)',
-		'# ג-א-ב [[משתמש:דוגמה 6|דוגמה 6]] 10:25, 1 בינואר 2026 (IST)',
-		'# \'\'\'גבא\'\'\' [[משתמש:דוגמה 7|דוגמה 7]] 10:30, 1 בינואר 2026 (IST)',
-		'# א [[משתמש:דוגמה 8|דוגמה 8]] 10:35, 1 בינואר 2026 (IST)',
-		'# בא [[משתמש:דוגמה 9|דוגמה 9]] 10:40, 1 בינואר 2026 (IST)',
-		'# אגב [[משתמש:דוגמה 10|דוגמה 10]] 10:45, 1 בינואר 2026 (IST)'
-	].join( '\n' );
-
 	var CSS = [
 		'.schulze-tool{display:grid;gap:18px;max-width:860px}',
 		'.schulze-tool .box{border:1px solid var(--border-color-subtle,#c8ccd1);border-radius:4px;padding:14px;display:grid;gap:10px;min-width:0}',
@@ -108,7 +91,6 @@
 		'.schulze-tool td.w{background:var(--background-color-success-subtle,#dff2eb);color:var(--color-success,#177860);font-weight:bold}',
 		'.schulze-tool tr.bad td{background:var(--background-color-warning-subtle,#fdf2d5)}',
 		'.schulze-tool td.r{direction:ltr;text-align:left;font-family:monospace}',
-		'.schulze-tool pre{direction:ltr;text-align:left;max-height:320px;overflow:auto;margin:0}',
 		'.schulze-tool details summary{cursor:pointer;color:var(--color-progressive,#36c);font-weight:bold}'
 	].join( '\n' );
 
@@ -527,12 +509,14 @@
 		}
 		return { edge: edge, p: p, path: path, beats: beats, groups: groups };
 	}
+	var CHAINS_CAPTION = 'השרשרת החזקה ביותר מהאפשרות שבראש השורה אל האפשרות שבראש העמודה (* הרוב המיוחס)';
+	var PAIRS_CAPTION = 'כמה מצביעים העדיפו את האפשרות שבראש השורה על זו שבראש העמודה';
+	function pct( w ) {
+		return ( w.n / w.d * 100 ).toFixed( 1 ) + '%' + ( w.real ? '' : '*' );
+	}
 	/* The table of the strongest chains, from the row's option to the column's; '*' marks the artificial link. */
 	function chainsTable( opts, a ) {
-		function pct( w ) {
-			return ( w.n / w.d * 100 ).toFixed( 1 ) + '%' + ( w.real ? '' : '*' );
-		}
-		return '<table class="wikitable"><caption>השרשרת החזקה ביותר מהאפשרות שבראש השורה אל האפשרות שבראש העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר האפשרות שבראש השורה גוברת על זו שבראש העמודה. בכוכבית: הרוב המיוחס שנוסף למצב הקיים.</caption><tr><th></th>' +
+		return '<table class="wikitable"><caption>' + CHAINS_CAPTION + '</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>אל ' + esc( lbl( o ) ) + '</th>';
 			} ).join( '' ) + '</tr>' +
@@ -549,6 +533,40 @@
 			} ).join( '' ) + '</table>';
 	}
 
+	/* The result as wikitext, for pasting on the vote page: the ranking, then the same tables as on the screen.
+	   A winning cell is bold. arrow is null without a supermajority. */
+	function resultWikitext( opts, groups, d, count, bad, arrow, s, maj ) {
+		function table( caption, col, row, cell ) {
+			return '{| class="wikitable" style="text-align:center"\n|+ ' + caption + '\n!\n' +
+				opts.map( function ( o ) {
+					return '! ' + col + lbl( o ) + '\n';
+				} ).join( '' ) +
+				opts.map( function ( o, i ) {
+					return '|-\n! ' + row + lbl( o ) + '\n' + opts.map( function ( _, j ) {
+						return '| ' + ( i === j ? '–' : cell( i, j ) ) + '\n';
+					} ).join( '' );
+				} ).join( '' ) + '|}';
+		}
+		function bold( text, win ) {
+			return win ? '<b>' + text + '</b>' : text;
+		}
+		return '<b>התוצאה בשיטת שולצה' + ( arrow ? ' עם רוב מיוחס של ' + maj + '% מול אפשרות ' + lbl( opts[ s ] ) : '' ) + ':</b> ' +
+			groups.map( function ( g ) {
+				return g.map( function ( i ) {
+					return lbl( opts[ i ] );
+				} ).join( ' = ' );
+			} ).join( ' > ' ) + ' (' + count + ' דירוגים' + ( bad ? ', ועוד ' + bad + ' שורות שלא זוהו כדירוג' : '' ) + ').\n' +
+			( arrow ? table( CHAINS_CAPTION, 'אל ', 'מ-', function ( i, j ) {
+				var pts = arrow.path( i, j );
+				return pts ? bold( pct( arrow.p[ i ][ j ] ), arrow.beats( i, j ) ) + '<br>' + pts.map( function ( x ) {
+					return lbl( opts[ x ] );
+				} ).join( ' ← ' ) : '–';
+			} ) + '\n' : '' ) +
+			table( PAIRS_CAPTION, 'על פני ', 'העדיפו ', function ( i, j ) {
+				return bold( String( d[ i ][ j ] ), d[ i ][ j ] > d[ j ][ i ] );
+			} ) + '\n';
+	}
+
 	/* Counts the text and fills the result box. The options are the letters typed in the field (two or more),
 	   or else the detected ones. Lines with no ranking are listed and marked, and not counted.
 	   With a status quo letter the tiers come from arrowSchulze(), and its table of chains is shown.
@@ -561,9 +579,12 @@
 		var typed = $( '#schulze-opts' ).val().replace( /[\s,\-]/g, '' ).toUpperCase().split( '' ).filter( Boolean );
 		var opts = typed.length >= 2 ? typed : detectOptions( lines );
 		function clearResult() {
-			$( '#schulze-verdict, #schulze-chains, #schulze-pairs, #schulze-ballots, #schulze-calc' ).empty();
+			$( '#schulze-verdict, #schulze-chains, #schulze-pairs, #schulze-ballots' ).empty();
+			$( '#schulze-copy-row, #schulze-ballots-box' ).hide();
 			$( '#schulze-ballots-sum' ).text( 'הדירוגים שזוהו' );
 		}
+		$( '#schulze-result' ).show();
+		$( '#schulze-copied' ).text( '' );
 		if ( !opts ) {
 			clearResult();
 			$( '#schulze-summary' ).text( 'לא זוהו דירוגים. ודאו שכל קול מתחיל ב-# ובאותיות האפשרויות, או כתבו את האפשרויות בשדה (למשל אבגד).' );
@@ -620,7 +641,7 @@
 			( bad.length ? ' ' + bad.length + ' שורות לא זוהו כדירוג (מסומנות ברשימה).' : '' ) );
 
 		/* The head to head table; a win is shaded. */
-		var t = '<table class="wikitable"><caption>כמה מצביעים העדיפו את האפשרות שבראש השורה על זו שבראש העמודה</caption><tr><th></th>' +
+		var t = '<table class="wikitable"><caption>' + PAIRS_CAPTION + '</caption><tr><th></th>' +
 			opts.map( function ( o ) {
 				return '<th>על פני ' + esc( lbl( o ) ) + '</th>';
 			} ).join( '' ) + '</tr>';
@@ -631,10 +652,10 @@
 		} );
 		$( '#schulze-pairs' ).html( t + '</table>' );
 
-		/* The ballots in the format of schulz.webfort.cz, for checking the result there, and the voters' list. */
-		$( '#schulze-calc' ).text( ballots.map( function ( b ) {
-			return fmt( b, '-' );
-		} ).join( '\n' ) );
+		$( '#schulze-copy' ).data( 'wikitext', resultWikitext( opts, groups, d, ballots.length, bad.length, arrow, s, majRaw ) );
+		$( '#schulze-copy-row, #schulze-ballots-box' ).show();
+
+		/* The voters' list. */
 		$( '#schulze-ballots-sum' ).text( 'הדירוגים שזוהו (' + ballots.length + ( bad.length ? ', ועוד ' + bad.length + ' שלא זוהו' : '' ) + ')' );
 		$( '#schulze-ballots' ).html( '<tr><th>מצביע</th><th>דירוג</th></tr>' + rows.map( function ( r ) {
 			return '<tr' + ( r.rank.length ? '' : ' class="bad"' ) + '><td>' + esc( r.voter || '(ללא חתימה)' ) + '</td><td class="r">' +
@@ -655,7 +676,6 @@
 		loadSection( target ).then( function ( text ) {
 			$load.text( 'נטען: ' + target.title + ( target.anchor ? ' › ' + target.anchor : ' (כל הדף)' ) + '.' );
 			$root.find( '#schulze-src' ).val( text );
-			$root.find( '.schulze-example-note' ).remove();
 			render( $root, text );
 		}, function ( e ) {
 			$load.text( 'הטעינה נכשלה: ' + ( ( e && e.message ) || e ) );
@@ -674,7 +694,31 @@
 		render( $root, raw );
 	}
 
-	/* Builds the tool page: the instructions, the input box and the result box, then counts once.
+	/* Copies the result. Where the clipboard interface is missing or refused, through a temporary text box. */
+	function copyResult( $root ) {
+		var text = $root.find( '#schulze-copy' ).data( 'wikitext' );
+		function done( ok ) {
+			$root.find( '#schulze-copied' ).text( ok ? 'הועתק.' : 'ההעתקה נכשלה.' );
+		}
+		function fallback() {
+			var $t = $( '<textarea>' ).css( { position: 'fixed', top: 0, opacity: 0 } ).val( text ).appendTo( document.body ), ok = false;
+			$t[ 0 ].select();
+			try {
+				ok = document.execCommand( 'copy' );
+			} catch ( e ) {}
+			$t.remove();
+			done( ok );
+		}
+		if ( navigator.clipboard && navigator.clipboard.writeText ) {
+			navigator.clipboard.writeText( text ).then( function () {
+				done( true );
+			}, fallback );
+		} else {
+			fallback();
+		}
+	}
+
+	/* Builds the tool page: the input box and the result box, which is hidden until something is counted.
 	   URL parameters: vote (a link or page#section, put in the box and loaded at once), sq (the status
 	   quo letter) and maj (the threshold, 55 if absent). The section links on vote pages use vote. */
 	function build() {
@@ -683,15 +727,14 @@
 		$( '#firstHeading' ).text( title );
 		mw.util.addCSS( CSS );
 		var $root = $( '<div class="schulze-tool" dir="rtl" lang="he">' ).html(
-			'<p>מדביקים קישור לפסקת ההצבעה (או שם דף עם #פסקה, למשל <code>ויקיפדיה:פרלמנט#הצבעה</code>) ולוחצים על טען, או מדביקים בתיבה את קוד המקור של הפסקה ולוחצים על חשב. את הטקסט שנטען אפשר לתקן בתיבה ולחשב שוב. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה. אופן החישוב ברוב מיוחס מוסבר ב<a href="' + mw.util.getUrl( 'משתמש:Tomer T/חישוב שולצה ברוב מיוחס' ) + '">דף ההסבר</a>.</p>' +
 			'<div class="box">' +
-				'<h2>פסקת ההצבעה</h2>' +
+				'<h2>פסקת ההצבעה <small>(<a href="' + mw.util.getUrl( 'משתמש:Tomer T/חישוב שולצה ברוב מיוחס' ) + '">הסבר</a>)</small></h2>' +
 				'<div class="row">' +
 					'<label for="schulze-url">קישור לפסקה:</label><input id="schulze-url" type="text" dir="ltr" style="flex:1;min-width:16em" placeholder="ויקיפדיה:פרלמנט#הצבעה">' +
 					'<button id="schulze-fetch" type="button" class="cdx-button">טען</button>' +
 					'<span id="schulze-load" class="msg" role="status"></span>' +
 				'</div>' +
-				'<textarea id="schulze-src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה"></textarea>' +
+				'<textarea id="schulze-src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה" placeholder="או קוד המקור של הפסקה"></textarea>' +
 				'<div class="row">' +
 					'<button id="schulze-go" type="button" class="cdx-button cdx-button--action-progressive cdx-button--weight-primary">חשב</button>' +
 					'<label for="schulze-opts">אפשרויות:</label><input id="schulze-opts" type="text" size="8" placeholder="זיהוי אוטומטי">' +
@@ -701,31 +744,26 @@
 					'<label for="schulze-sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label><input id="schulze-sq" type="text" size="3" placeholder="ללא">' +
 					'<label for="schulze-maj">רוב מיוחס (%):</label><input id="schulze-maj" type="text" size="3" value="55">' +
 				'</div>' +
-				'<p class="msg">אם ממלאים אות, החישוב נעשה כאילו המצב הקיים גובר על כל אפשרות אחרת לפחות ברוב המיוחס שבשדה. אפשרות אחרת יכולה לנצח רק אם גברה על המצב הקיים ברוב הזה, במישרין או דרך שרשרת של אפשרויות אחרות.</p>' +
 			'</div>' +
-			'<div class="box" aria-live="polite">' +
+			'<div class="box" id="schulze-result" aria-live="polite" style="display:none">' +
 				'<h2>התוצאה</h2>' +
 				'<div id="schulze-verdict" class="verdict"></div>' +
 				'<p id="schulze-summary" class="msg"></p>' +
 				'<div id="schulze-chains" class="scroll"></div>' +
 				'<div id="schulze-pairs" class="scroll"></div>' +
-				'<details><summary>קלט למחשבון schulz.webfort.cz (עם מקפים; הוא אינו מחשב רוב מיוחס)</summary><pre id="schulze-calc"></pre></details>' +
-				'<details><summary id="schulze-ballots-sum">הדירוגים שזוהו</summary><div class="scroll"><table class="wikitable" id="schulze-ballots"></table></div></details>' +
-			'</div>' +
-			'<p class="msg schulze-example-note">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>'
+				'<div class="row" id="schulze-copy-row"><button id="schulze-copy" type="button" class="cdx-button">העתק כקוד ויקי</button><span id="schulze-copied" class="msg" role="status"></span></div>' +
+				'<details id="schulze-ballots-box"><summary id="schulze-ballots-sum">הדירוגים שזוהו</summary><div class="scroll"><table class="wikitable" id="schulze-ballots"></table></div></details>' +
+			'</div>'
 		);
 		var vote = mw.util.getParamValue( 'vote' );
-		$root.find( '#schulze-src' ).val( vote || EXAMPLE );
-		if ( vote ) {
-			$root.find( '.schulze-example-note' ).remove();
-		}
-		$root.find( '#schulze-src' ).one( 'input', function () {
-			$root.find( '.schulze-example-note' ).remove();
-		} );
+		$root.find( '#schulze-src' ).val( vote || '' );
 		$root.find( '#schulze-sq' ).val( mw.util.getParamValue( 'sq' ) || '' );
 		$root.find( '#schulze-maj' ).val( mw.util.getParamValue( 'maj' ) || '55' );
 		$root.find( '#schulze-go' ).on( 'click', function () {
 			run( $root );
+		} );
+		$root.find( '#schulze-copy' ).on( 'click', function () {
+			copyResult( $root );
 		} );
 		$root.find( '#schulze-fetch' ).on( 'click', function () {
 			load( $root );
@@ -736,7 +774,9 @@
 			}
 		} );
 		$( '#mw-content-text' ).empty().append( $root );
-		run( $root );
+		if ( vote ) {
+			run( $root );
+		}
 	}
 
 	/* codex-styles gives the buttons the look of the site's own; a wiki without it gets plain buttons. */
