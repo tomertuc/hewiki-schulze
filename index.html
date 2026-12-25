@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://tools-static.wmflabs.org">
 <link rel="stylesheet" href="https://tools-static.wmflabs.org/fontcdn/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <style>
-/* Layout: one column; the paste box and its button on top, then the verdict line, then the detail (calculator input, pairwise table, ballots). */
+/* Layout: one column; the paste box and its button on top, then the verdict line, then the detail (tables, copy button, ballots). */
 :root{
   --bg:#f3f5f9; --surface:#ffffff; --ink:#18212d; --muted:#5a6777; --line:#d6dde7;
   --accent:#2b5a96; --accent-soft:#e2ebf7; --win:#1f7448; --win-soft:#e0f1e7; --warn:#97640c; --warn-soft:#f8eed8;
@@ -48,7 +48,7 @@ input[type=text]{font:inherit;font-family:var(--f-mono);width:7em;padding:3px 8p
 .rank.first{background:var(--win-soft);color:var(--win)}
 .rank small{font-weight:400;opacity:.8}
 .sep{color:var(--muted)}
-pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px;font-size:.85rem;max-height:320px;overflow:auto;direction:ltr;text-align:left}
+[hidden]{display:none!important}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;font-size:.92rem}
 th,td{border:1px solid var(--line);padding:4px 10px;text-align:center}
@@ -68,28 +68,17 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
 <div class="page" dir="rtl" lang="he">
   <header>
     <h1>מחשבון שולצה להצבעות בוויקיפדיה</h1>
-    <p class="muted">מדביקים קישור לפסקת ההצבעה בוויקיפדיה (עם העוגן של הפסקה, כמו שמקבלים בלחיצה על הכותרת שלה בתוכן העניינים), ולוחצים על טען, או מדביקים בתיבה את קוד המקור של הפסקה כמו שהוא, ולוחצים על חשב. את הטקסט שנטען אפשר לתקן בתיבה ולחשב שוב. התוצאה מחושבת כאן בשיטת שולצה, בלי מחשבון חיצוני. כל שורה שמתחילה ב-# היא קול, והדירוג הוא רצף האותיות בתחילתה ("באגד", "בגא.", "ב-א-ג"). אפשרות שלא דורגה נחשבת אחרונה.</p>
   </header>
 
   <section class="box" aria-labelledby="in-h">
-    <h2 id="in-h">פסקת ההצבעה</h2>
+    <h2 id="in-h">פסקת ההצבעה <small>(<a href="https://he.wikipedia.org/wiki/משתמש:Tomer_T/חישוב_שולצה_ברוב_מיוחס">הסבר</a>)</small></h2>
     <div class="row">
       <label for="url">קישור לפסקה:</label>
       <input id="url" type="url" dir="ltr" style="flex:1;min-width:16em" placeholder="https://he.wikipedia.org/wiki/ויקיפדיה:פרלמנט#הצבעה_על_סעיף_1">
       <button id="fetch" class="ghost" type="button">טען</button>
       <span id="load" class="msg" role="status"></span>
     </div>
-    <textarea id="src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה" placeholder="קוד המקור של פסקת ההצבעה">====הצבעה (שולצה א'-ג')====
-# אבג [[משתמש:דוגמה 1|דוגמה 1]] • [[שיחת משתמש:דוגמה 1|שיחה]] 10:00, 1 בינואר 2026 (IST)
-# אבג. [[משתמש:דוגמה 2|דוגמה 2]] • [[שיחת משתמש:דוגמה 2|שיחה]] 10:05, 1 בינואר 2026 (IST)
-# באג [[משתמש:דוגמה 3|דוגמה 3]] • [[שיחת משתמש:דוגמה 3|שיחה]] 10:10, 1 בינואר 2026 (IST)
-# בגא. מעדיף את הנוסח המצומצם. [[משתמש:דוגמה 4|דוגמה 4]] • [[שיחת משתמש:דוגמה 4|שיחה]] 10:15, 1 בינואר 2026 (IST)
-#: למה לא לאחד את א' וב'? [[משתמש:דוגמה 5|דוגמה 5]] • [[שיחת משתמש:דוגמה 5|שיחה]] 10:20, 1 בינואר 2026 (IST)
-# ג-א-ב [[משתמש:דוגמה 6|דוגמה 6]] • [[שיחת משתמש:דוגמה 6|שיחה]] 10:25, 1 בינואר 2026 (IST)
-# '''גבא''' [[משתמש:דוגמה 7|דוגמה 7]] • [[שיחת משתמש:דוגמה 7|שיחה]] 10:30, 1 בינואר 2026 (IST)
-# א [[משתמש:דוגמה 8|דוגמה 8]] • [[שיחת משתמש:דוגמה 8|שיחה]] 10:35, 1 בינואר 2026 (IST)
-# בא [[משתמש:דוגמה 9|דוגמה 9]] • [[שיחת משתמש:דוגמה 9|שיחה]] 10:40, 1 בינואר 2026 (IST)
-# אגב [[משתמש:דוגמה 10|דוגמה 10]] • [[שיחת משתמש:דוגמה 10|שיחה]] 10:45, 1 בינואר 2026 (IST)</textarea>
+    <textarea id="src" spellcheck="false" aria-label="קוד המקור של פסקת ההצבעה" placeholder="או קוד המקור של הפסקה"></textarea>
     <div class="row">
       <button id="go" class="primary" type="button">חשב</button>
       <label for="opts">אפשרויות:</label>
@@ -98,32 +87,24 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600}
     </div>
     <div class="row">
       <label for="sq">לצורך הצבעות עם רוב מיוחס, האות המייצגת את המצב הקיים:</label>
-      <input id="sq" type="text" placeholder="ללא" style="width:4em" aria-describedby="sq-hint">
+      <input id="sq" type="text" placeholder="ללא" style="width:4em">
       <label for="maj">רוב מיוחס (%):</label>
       <input id="maj" type="text" value="55" style="width:4em">
-      <span id="sq-hint" class="msg">אם ממלאים אות, החישוב נעשה כאילו המצב הקיים גובר על כל אפשרות אחרת לפחות ברוב המיוחס שבשדה. אפשרות אחרת יכולה לנצח רק אם גברה על המצב הקיים ברוב הזה, במישרין או דרך שרשרת של אפשרויות אחרות (<a href="https://he.wikipedia.org/wiki/משתמש:Tomer_T/חישוב_שולצה_ברוב_מיוחס">הסבר</a>).</span>
     </div>
   </section>
 
-  <section id="out" class="box" aria-live="polite" aria-labelledby="out-h">
+  <section id="out" class="box" hidden aria-live="polite" aria-labelledby="out-h">
     <h2 id="out-h">התוצאה</h2>
     <div id="verdict" class="verdict"></div>
     <p id="summary" class="msg"></p>
     <div id="chains" class="scroll"></div>
     <div id="pairs" class="scroll"></div>
-    <details>
-      <summary>קלט למחשבון schulz.webfort.cz (עם מקפים; הוא אינו מחשב רוב מיוחס)</summary>
-      <div style="display:grid;gap:8px;margin-top:8px">
-        <pre id="calc"></pre>
-        <div class="row"><button id="copy" class="ghost" type="button">העתק</button><span id="copied" class="msg" role="status"></span></div>
-      </div>
-    </details>
-    <details>
+    <div class="row" id="copy-row"><button id="copy" class="ghost" type="button">העתק כקוד ויקי</button><span id="copied" class="msg" role="status"></span></div>
+    <details id="ballots-box">
       <summary id="ballots-sum">הדירוגים שזוהו</summary>
       <div class="scroll" style="margin-top:8px"><table class="ballots" id="ballots"></table></div>
     </details>
   </section>
-  <p class="msg example-note">הדוגמה שבתיבה היא הצבעה מומצאת, עם הצורות הנפוצות של כתיבת דירוג: בלי מפרידים, עם נקודה, עם מקפים, בהדגשה, דירוג חלקי והערה אחרי הדירוג. שורה שמתחילה ב-#: היא תגובה ואינה נספרת.</p>
 </div>
 
 <script>
@@ -283,6 +264,44 @@ function arrowSchulze(opts, d, s, q){
   }
   return {edge, p, path, beats, groups};
 }
+const CHAINS_CAPTION = 'השרשרת החזקה ביותר מהאפשרות שבראש השורה אל האפשרות שבראש העמודה (* הרוב המיוחס)';
+const PAIRS_CAPTION = 'כמה מצביעים העדיפו את האפשרות שבראש השורה על זו שבראש העמודה';
+function pct(w){ return (w.n / w.d * 100).toFixed(1) + '%' + (w.real ? '' : '*'); }
+
+/* The result as wikitext, for pasting on the vote page: the ranking, then the same tables as on the screen.
+   A winning cell is bold. arrow is null without a supermajority. */
+function resultWikitext( opts, groups, d, count, bad, arrow, s, maj ) {
+  function table( caption, col, row, cell ) {
+    return '{| class="wikitable" style="text-align:center"\n|+ ' + caption + '\n!\n' +
+      opts.map( function ( o ) {
+        return '! ' + col + lbl( o ) + '\n';
+      } ).join( '' ) +
+      opts.map( function ( o, i ) {
+        return '|-\n! ' + row + lbl( o ) + '\n' + opts.map( function ( _, j ) {
+          return '| ' + ( i === j ? '–' : cell( i, j ) ) + '\n';
+        } ).join( '' );
+      } ).join( '' ) + '|}';
+  }
+  function bold( text, win ) {
+    return win ? '<b>' + text + '</b>' : text;
+  }
+  return '<b>התוצאה בשיטת שולצה' + ( arrow ? ' עם רוב מיוחס של ' + maj + '% מול אפשרות ' + lbl( opts[ s ] ) : '' ) + ':</b> ' +
+    groups.map( function ( g ) {
+      return g.map( function ( i ) {
+        return lbl( opts[ i ] );
+      } ).join( ' = ' );
+    } ).join( ' > ' ) + ' (' + count + ' דירוגים' + ( bad ? ', ועוד ' + bad + ' שורות שלא זוהו כדירוג' : '' ) + ').\n' +
+    ( arrow ? table( CHAINS_CAPTION, 'אל ', 'מ-', function ( i, j ) {
+      var pts = arrow.path( i, j );
+      return pts ? bold( pct( arrow.p[ i ][ j ] ), arrow.beats( i, j ) ) + '<br>' + pts.map( function ( x ) {
+        return lbl( opts[ x ] );
+      } ).join( ' ← ' ) : '–';
+    } ) + '\n' : '' ) +
+    table( PAIRS_CAPTION, 'על פני ', 'העדיפו ', function ( i, j ) {
+      return bold( String( d[ i ][ j ] ), d[ i ][ j ] > d[ j ][ i ] );
+    } ) + '\n';
+}
+
 function chainsTable(opts, A){
   const n = opts.length;
   const chain = (i, j) => {
@@ -290,7 +309,7 @@ function chainsTable(opts, A){
     if(!pts) return '–';
     return pts.map((x, k) => k ? '←' + esc(lbl(opts[x])) + ' <small class="muted">(' + wpct(A.edge[pts[k-1]][x]) + (A.edge[pts[k-1]][x].real ? '' : '*') + ')</small>' : esc(lbl(opts[x]))).join(' ');
   };
-  let t = '<table><caption class="msg" style="caption-side:top;text-align:right">השרשרת החזקה ביותר מאפשרות השורה אל אפשרות העמודה, ועוצמתה (החוליה החלשה). מודגש: השרשרת חזקה מזו שבכיוון ההפוך, כלומר אפשרות השורה גוברת. בכוכבית: הרוב המיוחס שנוסף למצב הקיים.</caption><tr><th></th>' +
+  let t = '<table><caption class="msg" style="caption-side:top;text-align:right">' + CHAINS_CAPTION + '</caption><tr><th></th>' +
     opts.map(o => '<th>אל ' + esc(lbl(o)) + '</th>').join("") + '</tr>';
   opts.forEach((o,i) => {
     t += '<tr><th>מ-' + esc(lbl(o)) + '</th>' + opts.map((_,j) => i===j ? '<td>–</td>' :
@@ -308,12 +327,12 @@ async function loadUrl(){
     const got = await sectionFromUrl(url);
     if(!got){ load.textContent = "הקישור אינו קישור לדף בוויקיפדיה."; return; }
     document.getElementById("src").value = got.text;
-    document.querySelector(".example-note")?.remove();
     load.textContent = "נטען: " + got.title + (got.anchor ? " › " + got.anchor : " (כל הדף)") + ".";
   }catch(e){ load.textContent = "הטעינה נכשלה: " + (e.message || e); return; }
   run();
 }
 
+let copyText = "";
 async function run(){
   const text = document.getElementById("src").value;
   // A link pasted into the box out of habit moves to the link field and is loaded from there.
@@ -328,9 +347,12 @@ async function run(){
   const hint = document.getElementById("opts-hint");
   const verdict = document.getElementById("verdict"), summary = document.getElementById("summary");
   const clearResult = () => {
-    for(const id of ["verdict", "chains", "pairs", "calc", "ballots"]) document.getElementById(id).innerHTML = "";
+    for(const id of ["verdict", "chains", "pairs", "ballots"]) document.getElementById(id).innerHTML = "";
     document.getElementById("ballots-sum").textContent = "הדירוגים שזוהו";
+    for(const id of ["copy-row", "ballots-box"]) document.getElementById(id).hidden = true;
   };
+  document.getElementById("out").hidden = false;
+  document.getElementById("copied").textContent = "";
   if(!opts){
     clearResult();
     summary.textContent = "לא זוהו דירוגים. ודאו שכל קול מתחיל ב-# ובאותיות האפשרויות, או כתבו את האפשרויות בשדה (למשל אבגד).";
@@ -347,7 +369,7 @@ async function run(){
   const sqCh = document.getElementById("sq").value.trim().toUpperCase();
   const majRaw = document.getElementById("maj").value.trim().replace(/%$/, "").trim(), q = parsePct(majRaw);
   const chainsEl = document.getElementById("chains"), s = sqCh ? opts.indexOf(sqCh) : -1;
-  let groups = full.groups;
+  let groups = full.groups, arrow = null;
   chainsEl.innerHTML = "";
   if(sqCh){
     if(s < 0 || !q){
@@ -359,6 +381,7 @@ async function run(){
     }
     const A = arrowSchulze(opts, d, s, q);
     groups = A.groups;
+    arrow = A;
     chainsEl.innerHTML = chainsTable(opts, A);
   }
 
@@ -372,7 +395,7 @@ async function run(){
     : " אין מנצחת יחידה: תיקו בין " + top.map(i => lbl(opts[i])).join(" ו") + ".") +
     (bad.length ? " " + bad.length + " שורות לא זוהו כדירוג (מסומנות ברשימה)." : "");
 
-  let t = '<table><caption class="msg" style="caption-side:top;text-align:right">כמה מצביעים העדיפו את אפשרות השורה על אפשרות העמודה</caption><tr><th></th>' +
+  let t = '<table><caption class="msg" style="caption-side:top;text-align:right">' + PAIRS_CAPTION + '</caption><tr><th></th>' +
     opts.map(o => '<th>על פני ' + esc(lbl(o)) + '</th>').join("") + '</tr>';
   opts.forEach((o,i) => {
     t += '<tr><th>העדיפו ' + esc(lbl(o)) + '</th>' + opts.map((_,j) => i===j ? '<td>–</td>' :
@@ -380,26 +403,22 @@ async function run(){
   });
   document.getElementById("pairs").innerHTML = t + '</table>';
 
-  document.getElementById("calc").textContent = ballots.map(b => fmt(b, "-")).join("\n");
+  copyText = resultWikitext(opts, groups, d, ballots.length, bad.length, arrow, s, majRaw);
+  for(const id of ["copy-row", "ballots-box"]) document.getElementById(id).hidden = false;
   document.getElementById("ballots-sum").textContent = "הדירוגים שזוהו (" + ballots.length + (bad.length ? ", ועוד " + bad.length + " שלא זוהו" : "") + ")";
   document.getElementById("ballots").innerHTML = '<tr><th>מצביע</th><th>דירוג</th></tr>' + rows.map(r =>
     '<tr' + (r.rank.length ? '' : ' class="bad"') + '><td>' + esc(r.voter || "(ללא חתימה)") + '</td><td class="r">' +
     (r.rank.length ? esc(fmt(r.rank, " > ")) : 'לא זוהה: ' + esc(r.line.slice(0,60))) + '</td></tr>').join("");
-  document.getElementById("copied").textContent = "";
 }
 
 document.getElementById("go").addEventListener("click", run);
 document.getElementById("fetch").addEventListener("click", loadUrl);
 document.getElementById("url").addEventListener("keydown", e => { if(e.key === "Enter") loadUrl(); });
 document.getElementById("copy").addEventListener("click", () => {
-  const pre = document.getElementById("calc"), s = document.getElementById("copied");
-  navigator.clipboard.writeText(pre.textContent).then(() => { s.textContent = "הועתק."; }).catch(() => {
-    const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-    s.textContent = "סומן. העתיקו עם Ctrl+C.";
-  });
+  const s = document.getElementById("copied");
+  navigator.clipboard.writeText(copyText).then(() => { s.textContent = "הועתק."; }, () => { s.textContent = "ההעתקה נכשלה."; });
 });
-run();
-document.getElementById("src").addEventListener("input", () => document.querySelector(".example-note")?.remove(), {once: true});
+if(document.getElementById("src").value.trim()) run();
 </script>
 
 </body>
